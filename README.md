@@ -1,6 +1,6 @@
 # The Art of Detection
 
-A walk-around detective game for your phone. First you "cast" your own home: photograph your mug, clock, book and couch, and they become the crime scene. Then the clues send you back to those exact items, with real actions like matching a red color, turning off the lights to read invisible ink, and digging into a couch cushion.
+A walk-around detective game for your phone. First you sweep your camera around the room; the game recognizes what is there, photographs it, and automatically casts your own things as the crime scene. Then the clues send you back to those exact items, with real actions like matching a red color, turning off the lights to read invisible ink, and digging into a couch cushion.
 
 **Case 001: The Midnight Pocket Watch**
 

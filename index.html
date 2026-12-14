@@ -83,6 +83,14 @@
   #meter small{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
   #meterBar{height:10px;border-radius:5px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden}
   #meterFill{height:100%;width:50%;background:linear-gradient(90deg,var(--uv),var(--brass2));transition:width .2s}
+  #strip{position:absolute;left:0;right:0;bottom:calc(150px + env(safe-area-inset-bottom));display:none;gap:8px;
+    padding:0 12px;overflow-x:auto;justify-content:center;flex-wrap:wrap;pointer-events:none}
+  .thumb{width:58px;text-align:center}
+  .thumb img,.thumb span{width:58px;height:58px;border-radius:10px;object-fit:cover;border:2px solid #fff;display:grid;place-items:center;
+    background:var(--glass);font-size:26px;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+  .thumb b{display:block;font-size:10px;margin-top:3px;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thumb.pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes pop{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
   #holdRing{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;display:none;pointer-events:none}
 
   #ink{position:fixed;inset:0;z-index:25;display:none;background:radial-gradient(70% 60% at 50% 45%,#140c2a,#000);
@@ -184,7 +192,7 @@
 
   <div class="file serif">
     <p>Last night a storm knocked out the power at the Hale house. When the candles were lit, Grandpa Walter's gold pocket watch was <b>gone from the mantel</b>.</p>
-    <p>Tonight, <b>your home is the Hale house</b>. First you'll walk around and cast your own things as the crime scene: your mug, your clock, your books, your couch. Then the clues will lead you back to them.</p>
+    <p>Tonight, <b>your home is the Hale house</b>. First you'll slowly sweep your camera around the room. I'll spot what's there and turn your own things into the crime scene. Then the clues will lead you back to them.</p>
 
     <h3>Suspects</h3>
     <div class="suspect"><div class="avatar" style="background:#8a3b52">D</div>
@@ -195,10 +203,10 @@
       <div><b>Mr. Finch</b><small>Neighbor and handyman. Came over to get the power back on. Says he "never went near the mantel."</small></div></div>
   </div>
 
-  <button class="bigbtn" id="startBtn">🔍 Set the scene</button>
+  <button class="bigbtn" id="startBtn">🔍 Scan the scene</button>
   <button class="ghost" id="practiceBtn">No camera? Play in practice mode</button>
   <button class="ghost" id="resetBtn" style="display:none">Start the case over</button>
-  <p class="tip">You'll need a room with a light switch, a cup or mug, a clock or appliance with a screen, a book, and a couch or chair.<br>Nothing is uploaded. Your photos stay on this phone.</p>
+  <p class="tip">Works best in a room with a light switch and a few everyday things around (a mug, books, a TV or microwave, a couch or chair).<br>Nothing is uploaded. Your photos stay on this phone.</p>
 </section>
 
 <!-- ================= GAME ================= -->
@@ -219,6 +227,7 @@
     <div id="progress"></div>
   </div>
 
+  <div id="strip"></div>
   <div id="status"></div>
   <button id="manual"></button>
 
@@ -243,7 +252,7 @@
 <script>
 /* ======================================================================
    CASE DATA. Edit this block to write new cases.
-   ROLES: the things the player casts from their own home in the survey.
+   ROLES: the things the player casts from the player's home, picked automatically by the room scan.
      classes = object names the camera model knows (COCO set); the first is the main one.
    STEPS: the investigation in order.
      find  = go back to the player's own cast item (matched by look, not just type)
@@ -255,31 +264,31 @@
 const CASE = {
   key: 'aod-case001-v2',
   roles: [
-    { id:'cup',   icon:'☕', name:'The Midnight Mug',  ask:'a <b>cup, mug, glass or bowl</b>, ideally from your kitchen', classes:['cup','wine glass','bottle','bowl'],
+    { id:'cup',   icon:'☕', name:'The Midnight Mug',  ask:'a <b>cup, mug, glass or bowl</b>, ideally from your kitchen', classes:['cup','wine glass','bowl','bottle','vase'],
       role:'Where someone had a late-night snack' },
-    { id:'clock', icon:'🕰️', name:'The Stopped Clock', ask:'a <b>clock</b>, or anything with a clock or screen (microwave, oven, TV, laptop)', classes:['clock','microwave','oven','tv','laptop'],
+    { id:'clock', icon:'🕰️', name:'The Stopped Clock', ask:'a <b>clock</b>, or anything with a clock or screen (microwave, oven, TV, laptop)', classes:['clock','microwave','oven','tv','laptop','refrigerator','toaster'],
       role:'Where Grandpa left his note' },
-    { id:'book',  icon:'📕', name:'The Hiding Place',  ask:'a <b>book</b> (a remote or keyboard works too)', classes:['book','remote','keyboard','cell phone'],
+    { id:'book',  icon:'📕', name:'The Hiding Place',  ask:'a <b>book</b> (a remote or keyboard works too)', classes:['book','remote','keyboard','handbag','backpack','potted plant','vase','teddy bear','suitcase'],
       role:'Where something was hidden' },
-    { id:'seat',  icon:'🛋️', name:"Marcus's Seat",     ask:'a <b>couch, armchair, chair or bed</b> with a cushion or blanket', classes:['couch','chair','bed','bench'],
+    { id:'seat',  icon:'🛋️', name:"Marcus's Seat",     ask:'a <b>couch, armchair, chair or bed</b> with a cushion or blanket', classes:['couch','chair','bed','bench','dining table'],
       role:'Where Marcus says he sat all night' }
   ],
   steps: [
     { type:'find', role:'cup', lead:'Someone was up late. Go back to <b>your {cup}</b>.',
       beat:{ title:'Your {cup}', text:'Look closer at your {cup}. There\'s a smudge of bright lipstick on the rim. Whose shade is it? Find something <b>red</b> in your home to compare.' },
-      hints:['Go back to the exact {cup} you photographed in the survey. Its picture is in the corner of the lead box.','Hold it 2–3 feet away in good light, with the whole thing on screen.'] },
+      hints:['Go back to the exact {cup} I picked in the scan. Its picture is in the corner of the lead box.','Hold it 2–3 feet away in good light, with the whole thing on screen.'] },
     { type:'red', clue:'mug', lead:'Match the lipstick shade. Fill the circle with something <b>red</b>.',
       hints:['Anything red works: a shirt, a towel, a cereal box, a book cover, a red app on another screen.','Get close enough that red fills most of the circle, and turn on a light.'] },
     { type:'find', role:'clock', lead:'When did the lights go out? Go to <b>your {clock}</b>.',
       beat:{ title:'Your {clock}', text:'Grandpa always left notes by the {clock}… in <b>invisible ink</b>. You can only read it in the dark.' },
-      hints:['Find the same {clock} you cast in the survey. Its photo is in the lead box.','Step back so the whole {clock} fits on screen.'] },
+      hints:['Find the same {clock} I picked in the scan. Its photo is in the lead box.','Step back so the whole {clock} fits on screen.'] },
     { type:'dark', clue:'clock', lead:'Stand by your {clock} and <b>turn off the lights</b>.',
       hints:['Switch off the room light, or close the curtains. Keep the camera pointed at your {clock}.','If it\'s daytime, cover the camera with your hand, or go into a closet or bathroom with the light off.'] },
     { type:'find', role:'book', clue:'flyer', lead:'Someone hid something between pages. Find <b>your {book}</b>.',
-      hints:['Find the {book} you cast in the survey.','Show the cover face-on instead of just the spine.'] },
+      hints:['Find the {book} I picked in the scan.','Show the cover face-on instead of just the spine.'] },
     { type:'find', role:'seat', lead:'Marcus says he never left <b>your {seat}</b>. Go check it.',
       beat:{ title:'Your {seat}', text:'Something is wedged deep in your {seat}. Lift a cushion (or a blanket or pillow) and push the camera <b>right into the gap</b>.' },
-      hints:['Find the {seat} you cast in the survey and step back so all of it shows.','Lots of light from a window behind it can confuse the camera. Try another angle.'] },
+      hints:['Find the {seat} I picked in the scan and step back so all of it shows.','Lots of light from a window behind it can confuse the camera. Try another angle.'] },
     { type:'gap', clue:'cushion', lead:'Lift a cushion and hold the camera <b>in the gap</b> until the ring fills.',
       hints:['Push the phone in close, so the camera is mostly covered by the cushion.','Hold it still for about two seconds. No cushion? Cover the camera with a pillow or blanket.'] }
   ],
@@ -320,9 +329,15 @@ const CASE = {
   ]
 };
 
+// Household things the scanner can recognise (anything else, like people, is ignored)
 const LABEL = { 'cup':'mug','wine glass':'glass','bottle':'bottle','bowl':'bowl','clock':'clock','microwave':'microwave','oven':'oven',
   'tv':'TV','laptop':'laptop','book':'book','remote':'remote','keyboard':'keyboard','cell phone':'phone','couch':'couch',
-  'chair':'chair','bed':'bed','bench':'bench' };
+  'chair':'chair','bed':'bed','bench':'bench','potted plant':'plant','vase':'vase','dining table':'table','refrigerator':'fridge',
+  'toaster':'toaster','sink':'sink','teddy bear':'stuffed animal','handbag':'bag','backpack':'backpack','suitcase':'suitcase',
+  'umbrella':'umbrella','mouse':'mouse','scissors':'scissors','sports ball':'ball','toilet':'toilet','spoon':'spoon','fork':'fork',
+  'banana':'banana','apple':'apple','orange':'orange' };
+const ICON = { 'cup':'☕','book':'📕','couch':'🛋️','potted plant':'🪴','clock':'🕰️','tv':'📺','chair':'🪑','bed':'🛏️','laptop':'💻',
+  'microwave':'📟','bottle':'🍾','vase':'🏺','remote':'📱','teddy bear':'🧸' };
 
 /* ======================================================================
    STATE
@@ -337,11 +352,10 @@ const $ = id => document.getElementById(id);
 const video = $('video');
 const sampler = $('sampler'), sctx = sampler.getContext('2d', { willReadFrequently:true });
 let model = null, practice = false, running = false;
-let phase = 'idle';          // 'survey' | 'case' | 'done'
+let phase = 'idle';          // 'scan' | 'cast' | 'case' | 'done'
 let stageStart = 0, lastSeen = 0, hintLevel = 0, markerEl = null, lastBest = null;
 let lumaBase = null, baseSamples = [], holdCount = 0;
 
-function surveyRole(){ return CASE.roles.find(r => !state.cast[r.id]); }
 function curStep(){ return CASE.steps[state.step]; }
 function itemName(roleId){ const c = state.cast[roleId]; return c ? c.label : CASE.roles.find(r => r.id === roleId).classes[0]; }
 function fill(t){ return (t || '').replace(/\{(\w+)\}/g, (m, k) => state.cast[k] ? itemName(k) : (CASE.roles.find(r => r.id === k) ? itemName(k) : m)); }
@@ -380,7 +394,7 @@ async function begin(isPractice){
 }
 
 function enterPhase(){
-  if(surveyRole()){ phase = 'survey'; startSurveyRole(); }
+  if(CASE.roles.some(r => !state.cast[r.id])){ state.cast = {}; phase = 'scan'; startScan(); }
   else if(state.step < CASE.steps.length){ phase = 'case'; startStep(); }
   else { phase = 'done'; allFound(); }
   if(!running){ running = true; loop(); }
@@ -398,10 +412,10 @@ async function loop(){
 }
 
 async function tick(){
-  if(phase === 'survey') return tickDetect(true);
+  if(phase === 'scan') return tickScan();
   if(phase !== 'case') return;
   const st = curStep();
-  if(st.type === 'find') return tickDetect(false);
+  if(st.type === 'find') return tickDetect();
   if(st.type === 'red')  return tickRed();
   if(st.type === 'dark') return tickLight(st);
   if(st.type === 'gap')  return tickLight(st);
@@ -453,33 +467,28 @@ function frameStats(){
 }
 
 /* ======================================================================
-   DETECTION: survey (cast an item) and find (re-find YOUR item)
+   DETECTION: re-find the exact item picked in the scan
    ====================================================================== */
-async function tickDetect(isSurvey){
-  const role = isSurvey ? surveyRole() : CASE.roles.find(r => r.id === curStep().role);
+async function tickDetect(){
+  const role = CASE.roles.find(r => r.id === curStep().role);
   if(!role) return;
-  if(practice){ return practiceDetect(isSurvey, role); }
+  if(practice){ return practiceDetect(role); }
   if(!model || video.readyState < 2) return;
 
   const preds = await model.detect(video, 12, 0.42);
   const layer = $('markers'); layer.querySelectorAll('.box').forEach(n => n.remove());
   const cast = state.cast[role.id];
-  const relaxed = !isSurvey && elapsed() > 25000;          // after 25s accept any same-type item
+  const relaxed = elapsed() > 25000;          // after 25s accept any item of the same type
   let best = null, bestScore = -1, nearMiss = false;
 
   preds.forEach(p => {
     const r = vToS(p.bbox), d = document.createElement('div');
     d.className = 'box'; d.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
     d.innerHTML = `<i>${LABEL[p.class] || p.class}</i>`;
-    if(isSurvey){
-      const rank = role.classes.indexOf(p.class);
-      if(rank > -1){ const sc = p.score - rank*0.05; if(sc > bestScore){ best = p; bestScore = sc; } }
-    }else if(role.classes.includes(p.class)){
+    if(p.class === cast.cls){
       const sim = cast.hist ? similarity(fingerprint(p.bbox), cast.hist) : 1;
-      const typeOk = p.class === cast.cls;
-      const sc = sim + (typeOk ? 0.15 : 0);
-      if((sim >= 0.55 && (typeOk || sim >= 0.7)) || (relaxed && typeOk)){ if(sc > bestScore){ best = p; bestScore = sc; } }
-      else { nearMiss = true; d.classList.add('near'); d.innerHTML = `<i>${LABEL[p.class]}… not yours</i>`; }
+      if(sim >= 0.5 || relaxed){ if(sim > bestScore){ best = p; bestScore = sim; } }
+      else { nearMiss = true; d.classList.add('near'); d.innerHTML = `<i>${LABEL[p.class]}… not that one</i>`; }
     }
     layer.appendChild(d);
   });
@@ -487,40 +496,31 @@ async function tickDetect(isSurvey){
   if(best){
     lastBest = best; lastSeen = Date.now();
     const r = vToS(best.bbox);
-    if(isSurvey) showMarker(r.x + r.w/2, r.y + r.h/2, '📸', `Cast this ${LABEL[best.class]}`, true, castItem);
-    else showMarker(r.x + r.w/2, r.y + r.h/2, curStep().clue ? CASE.clues[curStep().clue].icon : '🔍', `Your ${itemName(role.id)}`, false, foundItem);
-    setStatus(isSurvey ? 'Tap 📸 to make this part of the crime scene' : 'That\'s the one. <b style="color:#f3c768">Tap the clue</b>');
+    showMarker(r.x + r.w/2, r.y + r.h/2, curStep().clue ? CASE.clues[curStep().clue].icon : '🔍', `Your ${itemName(role.id)}`, false, foundItem);
+    setStatus('That\'s the one. <b style="color:#f3c768">Tap the clue</b>');
   }else{
     if(Date.now() - lastSeen > 900){ hideMarker(); lastBest = null; }
-    if(nearMiss) setStatus(`I see a ${LABEL[cast.cls] || 'match'}, but it isn't <b>yours</b>. Find the one you photographed.`);
-    else{ const u = [...new Set(preds.map(p => LABEL[p.class] || p.class))]; setStatus(u.length ? 'Scanning… I see: ' + u.slice(0,4).join(', ') : 'Scanning… walk around slowly'); }
+    if(nearMiss) setStatus(`I see a ${cast.label}, but not <b>the one in the photo</b>.`);
+    else{ const u = [...new Set(preds.map(p => LABEL[p.class] || p.class))]; setStatus(u.length ? 'Searching… I see: ' + u.slice(0,4).join(', ') : 'Searching… walk around slowly'); }
   }
-  // manual fallback
-  const wait = isSurvey ? 25000 : 40000;
-  if(!best && elapsed() > wait){ const m = $('manual'); m.style.display = 'block';
-    m.textContent = isSurvey ? '📸 Snap it by hand (center it on screen)' : `✋ I'm pointing at my ${itemName(role.id)}`; }
+  if(!best && elapsed() > 40000){ const m = $('manual'); m.style.display = 'block'; m.textContent = `✋ I'm pointing at my ${itemName(role.id)}`; }
   else $('manual').style.display = 'none';
 }
 
 let practiceTimer = 0;
-function practiceDetect(isSurvey, role){
+function practiceDetect(role){
   if(markerEl) return;
   if(!practiceTimer) practiceTimer = Date.now();
   if(Date.now() - practiceTimer < 1400){ setStatus('Practice mode: searching the room…'); return; }
   practiceTimer = 0;
   const x = innerWidth*(0.28 + Math.random()*0.44), y = innerHeight*(0.38 + Math.random()*0.24);
-  if(isSurvey) showMarker(x, y, role.icon, `Cast a ${LABEL[role.classes[0]]}`, true, castItem);
-  else showMarker(x, y, '🔍', `Your ${itemName(role.id)}`, false, foundItem);
+  showMarker(x, y, '🔍', `Your ${itemName(role.id)}`, false, foundItem);
   setStatus('Tap the marker');
 }
 
 $('manual').onclick = () => {
   $('manual').style.display = 'none';
-  if(phase === 'survey'){
-    const vw = video.videoWidth, vh = video.videoHeight;
-    lastBest = { class: surveyRole().classes[0], bbox:[vw*0.2, vh*0.2, vw*0.6, vh*0.6], manual:true };
-    castItem();
-  }else{ foundItem(); }
+  if(phase === 'scan') finishScan(); else foundItem();
 };
 
 function showMarker(x, y, icon, label, isCast, onTap){
@@ -535,44 +535,103 @@ function flash(){ const f = $('flash'); f.classList.remove('go'); void f.offsetW
 function toast(t){ const el = $('toast'); el.innerHTML = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1500); }
 
 /* ======================================================================
-   SURVEY: cast the player's own things
+   ROOM SCAN: sweep the room, the game photographs what it finds
+   and casts the crime scene by itself
    ====================================================================== */
-function startSurveyRole(){
-  resetStage();
-  const role = surveyRole(), n = CASE.roles.indexOf(role) + 1;
-  $('leadKicker').textContent = `Setting the scene · ${n} of ${CASE.roles.length}`;
-  $('leadText').innerHTML = `<b>${role.name}</b>: show me ${role.ask}.`;
+let scanFound = {};        // class -> { cls, label, img, hist, q }
+const SCAN_MIN = 12000, SCAN_MAX = 50000;
+
+function startScan(){
+  resetStage(); scanFound = {};
+  $('leadKicker').textContent = 'Scanning the scene';
+  $('leadText').innerHTML = 'Slowly sweep your phone around the room: counters, shelves, tables, the couch. I\'ll build the crime scene from what I find.';
   $('leadThumb').style.display = 'none';
+  $('meter').style.display = 'block'; $('meterLabel').textContent = 'Scene scanned';
+  $('meterFill').style.width = '0%'; $('meterVal').textContent = '0 items';
+  $('strip').innerHTML = ''; $('strip').style.display = 'flex';
   $('helpBtn').style.display = 'block';
   updateHUD();
 }
 
-function castItem(){
-  const role = surveyRole(); if(!role) return;
-  let img = null, hist = null, cls = role.classes[0];
-  if(!practice && lastBest){
-    cls = lastBest.class;
-    const b = lastBest.bbox, padx = b[2]*0.1, pady = b[3]*0.1;
-    const vb = [Math.max(0,b[0]-padx), Math.max(0,b[1]-pady), Math.min(video.videoWidth, b[2]+2*padx), Math.min(video.videoHeight, b[3]+2*pady)];
-    vb[2] = Math.min(vb[2], video.videoWidth - vb[0]); vb[3] = Math.min(vb[3], video.videoHeight - vb[1]);
-    try{ img = cropCanvas(vb, 260).toDataURL('image/jpeg', 0.72); hist = fingerprint(b); }catch(e){}
-  }
-  flash(); hideMarker();
-  const pending = { cls, label: LABEL[cls] || cls, img, hist };
-  openSheet(`
-    <div class="kicker">Casting the crime scene</div>
-    <h2 class="serif">${role.icon} ${role.name}</h2>
-    ${img ? `<img class="photo" src="${img}">` : `<div class="nbitem"><div class="ph">${role.icon}</div><div><small>Practice mode: no photo</small></div></div>`}
-    <p>Your <b>${pending.label}</b> will play <i>${role.name}</i>: ${role.role.toLowerCase()}.</p>
-    <p style="font-size:14px;color:#6b5c45">Remember which one this is. Later the clues will send you back to <b>this exact ${pending.label}</b>.</p>
-    <button class="sheetbtn" id="okCast">Cast it</button>
-    <button class="sheetbtn alt" id="reCast">Retake</button>`);
-  $('okCast').onclick = () => {
-    state.cast[role.id] = pending; save(); closeSheet();
-    if(surveyRole()){ toast('Cast! Next item…'); startSurveyRole(); }
-    else showBoard(true);
-  };
-  $('reCast').onclick = () => { closeSheet(); resetStage(); };
+function scanCoverage(){
+  const used = new Set(); let ok = 0;
+  CASE.roles.forEach(r => { const k = r.classes.find(c => scanFound[c] && !used.has(c)); if(k){ used.add(k); ok++; } });
+  return ok;
+}
+
+function grab(p){
+  const vw = video.videoWidth, vh = video.videoHeight, b = p.bbox, px = b[2]*0.1, py = b[3]*0.1;
+  const x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
+  const vb = [x, y, Math.min(vw - x, b[2]+2*px), Math.min(vh - y, b[3]+2*py)];
+  try{ return { img: cropCanvas(vb, 260).toDataURL('image/jpeg', 0.72), hist: fingerprint(b) }; }catch(e){ return {}; }
+}
+
+function addFound(cls, data, q){
+  const isNew = !scanFound[cls];
+  scanFound[cls] = { cls, label: LABEL[cls] || cls, img: data.img || null, hist: data.hist || null, q };
+  const strip = $('strip');
+  let t = strip.querySelector(`[data-cls="${cls}"]`);
+  if(!t){ t = document.createElement('div'); t.className = 'thumb'; t.dataset.cls = cls; strip.appendChild(t); }
+  t.innerHTML = (data.img ? `<img src="${data.img}">` : `<span>${ICON[cls] || '📦'}</span>`) + `<b>${LABEL[cls] || cls}</b>`;
+  if(isNew){ t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); if(navigator.vibrate) navigator.vibrate(25); }
+}
+
+function updateScanUI(){
+  const total = Object.keys(scanFound).length, ok = scanCoverage();
+  const pct = Math.min(100, Math.max(ok/CASE.roles.length, Math.min(1, elapsed()/SCAN_MAX)) * 100);
+  $('meterFill').style.width = pct + '%';
+  $('meterVal').textContent = total + (total === 1 ? ' item' : ' items');
+  if(total === 0) setStatus(elapsed() > 15000 ? 'Nothing yet. Turn on more light and point at furniture or counters.' : 'Sweep slowly… nothing spotted yet');
+  else if(ok < CASE.roles.length) setStatus('Keep sweeping… try the kitchen, a shelf, and somewhere to sit');
+  else setStatus('Great scene! Finishing up…');
+  const m = $('manual');
+  if(total >= 3){ m.style.display = 'block'; m.textContent = '✅ Done scanning'; } else m.style.display = 'none';
+  if((ok === CASE.roles.length && elapsed() > SCAN_MIN) || (elapsed() > SCAN_MAX && total >= 1)) finishScan();
+}
+
+async function tickScan(){
+  if(practice) return practiceScan();
+  if(!model || video.readyState < 2) return;
+  const preds = await model.detect(video, 15, 0.5);
+  const layer = $('markers'); layer.querySelectorAll('.box').forEach(n => n.remove());
+  const vw = video.videoWidth, vh = video.videoHeight;
+  preds.forEach(p => {
+    if(!LABEL[p.class]) return;                       // people and odd things are ignored
+    const r = vToS(p.bbox), d = document.createElement('div');
+    d.className = 'box'; d.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
+    d.innerHTML = `<i>${LABEL[p.class]}</i>`; layer.appendChild(d);
+    const area = (p.bbox[2]*p.bbox[3]) / (vw*vh);
+    if(area < 0.015) return;                          // too small/far for a good photo
+    const q = p.score * Math.min(1, area/0.12);
+    const cur = scanFound[p.class];
+    if(!cur || q > cur.q*1.15) addFound(p.class, grab(p), q);
+  });
+  updateScanUI();
+}
+
+const PRACTICE_ITEMS = ['cup','book','couch','potted plant','clock','tv'];
+function practiceScan(){
+  const n = Object.keys(scanFound).length;
+  if(n < PRACTICE_ITEMS.length && elapsed() > (n+1)*700) addFound(PRACTICE_ITEMS[n], {}, 1);
+  updateScanUI();
+}
+
+function finishScan(){
+  if(phase !== 'scan') return;
+  const found = Object.keys(scanFound);
+  if(!found.length) return;
+  const used = new Set(), cast = {};
+  const pick = k => { used.add(k); const f = scanFound[k]; return { cls:f.cls, label:f.label, img:f.img, hist:f.hist }; };
+  // 1st pass: each role gets its best-fitting item
+  CASE.roles.forEach(r => { const k = r.classes.find(c => scanFound[c] && !used.has(c)); if(k) cast[r.id] = pick(k); });
+  // 2nd pass: anything still empty borrows a leftover item (or reuses one in a tiny room)
+  CASE.roles.forEach(r => { if(!cast[r.id]){ const k = found.find(c => !used.has(c)) || found[Math.floor(Math.random()*found.length)]; cast[r.id] = pick(k); } });
+  state.cast = cast; save();
+  phase = 'cast';
+  $('strip').style.display = 'none'; $('meter').style.display = 'none'; $('manual').style.display = 'none';
+  $('markers').innerHTML = ''; setStatus('');
+  flash();
+  showBoard(true);
 }
 
 function boardHTML(){
@@ -582,10 +641,12 @@ function boardHTML(){
 function showBoard(fresh){
   openSheet(`<div class="kicker">${fresh ? 'The scene is set' : 'Crime scene'}</div>
     <h2 class="serif">📌 The Hale House (your home)</h2>
-    ${fresh ? '<p>Your things are now part of the case. Somewhere among them are the clues that will expose the thief.</p>' : ''}
+    ${fresh ? '<p>I scanned your room and cast the crime scene. These exact items are now part of the case, and the clues are hidden among them.</p>' : ''}
     ${boardHTML()}
-    <button class="sheetbtn" id="boardGo">${fresh ? 'Begin the investigation →' : 'Close'}</button>`);
+    <button class="sheetbtn" id="boardGo">${fresh ? 'Begin the investigation →' : 'Close'}</button>
+    ${fresh ? '<button class="sheetbtn alt" id="reScan">↻ Scan again for a different scene</button>' : ''}`);
   $('boardGo').onclick = () => { closeSheet(); if(fresh){ phase = 'case'; startStep(); } };
+  if(fresh) $('reScan').onclick = () => { closeSheet(); state.cast = {}; save(); phase = 'scan'; startScan(); };
 }
 
 /* ======================================================================
@@ -734,7 +795,7 @@ $('nbBtn').onclick = () => {
    ====================================================================== */
 $('helpBtn').onclick = () => {
   let list;
-  if(phase === 'survey'){ const r = surveyRole(); list = [`Show me ${r.ask}. Any one in your home is fine. You're choosing which one plays the part.`, 'Stand 2–3 feet back with good light. If nothing pops up, wait a moment and a "Snap it by hand" button will appear.']; }
+  if(phase === 'scan') list = ['Move slowly, pausing a second on counters, tables, shelves and seats. Each new thing I recognize pops into the strip at the bottom.', 'Good light helps a lot. Cups, books, clocks, microwaves, TVs, plants, chairs and couches are easiest to spot. Tap "Done scanning" once you have 3 or more.'];
   else if(phase === 'done') list = CASE.accuseHints;
   else list = (curStep().hints || []).map(fill);
   let html = `<div class="kicker">The Helper</div><h2 class="serif">💡 A little nudge</h2>`;
