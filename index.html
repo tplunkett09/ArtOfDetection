@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0c0a">
+<title>The Midnight Pocket Watch</title>
+<style>
+  :root{
+    --ink:#0e0c0a; --paper:#efe6d2; --paper2:#e3d6b8; --brass:#d8a64a; --brass2:#f3c768;
+    --red:#b3392c; --muted:#8a7f6b; --glass:rgba(14,12,10,.72);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  .serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+  button{font:inherit;cursor:pointer;border:0}
+  .screen{position:fixed;inset:0;display:none}
+  .screen.on{display:block}
+
+  /* ---------- Intro ---------- */
+  #intro{overflow-y:auto;padding:calc(28px + env(safe-area-inset-top)) 22px 40px;
+    background:radial-gradient(120% 80% at 50% 0%,#2a2118 0%,#0e0c0a 70%)}
+  .stamp{display:inline-block;border:2px solid var(--red);color:var(--red);padding:3px 10px;
+    font-size:12px;letter-spacing:.2em;transform:rotate(-4deg);font-weight:700}
+  #intro h1{font-size:34px;line-height:1.05;margin:14px 0 6px;color:var(--brass2)}
+  #intro .sub{color:var(--muted);margin:0 0 22px}
+  .file{background:var(--paper);color:#2a2219;border-radius:6px;padding:18px 18px 8px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);position:relative}
+  .file:before{content:"";position:absolute;top:-10px;left:22px;width:90px;height:14px;
+    background:var(--paper2);border-radius:4px 4px 0 0}
+  .file p{margin:0 0 12px;line-height:1.5}
+  .file h3{margin:16px 0 8px;font-size:13px;letter-spacing:.15em;text-transform:uppercase;color:#7a5a24}
+  .suspect{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px dashed #c7b58f}
+  .avatar{flex:0 0 44px;height:44px;border-radius:50%;display:grid;place-items:center;
+    font-weight:700;color:var(--paper);font-size:18px}
+  .suspect b{display:block}
+  .suspect small{color:#5d4f3b;line-height:1.4;display:block}
+  .bigbtn{display:block;width:100%;margin-top:22px;padding:17px;border-radius:12px;
+    background:linear-gradient(180deg,var(--brass2),var(--brass));color:#241a0c;font-weight:700;font-size:17px;
+    box-shadow:0 6px 0 #8c6421}
+  .bigbtn:active{transform:translateY(3px);box-shadow:0 3px 0 #8c6421}
+  .ghost{background:transparent;color:var(--muted);text-decoration:underline;width:100%;padding:14px;margin-top:6px}
+  .tip{font-size:13px;color:var(--muted);text-align:center;margin-top:14px;line-height:1.4}
+
+  /* ---------- Game ---------- */
+  #game{background:#000}
+  #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #practiceBg{position:absolute;inset:0;display:none;
+    background:radial-gradient(60% 50% at 50% 55%,#3a2d20,#0b0907);}
+  #vignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 90% at 50% 50%,transparent 55%,rgba(0,0,0,.65));}
+  #scanline{position:absolute;left:0;right:0;height:2px;top:0;pointer-events:none;
+    background:linear-gradient(90deg,transparent,rgba(243,199,104,.7),transparent);
+    animation:scan 3.2s linear infinite;opacity:.6}
+  @keyframes scan{from{top:12%}to{top:88%}}
+  #markers{position:absolute;inset:0}
+  .marker{position:absolute;width:86px;height:86px;margin:-43px 0 0 -43px;border-radius:50%;
+    background:radial-gradient(circle,rgba(243,199,104,.95) 0 22%,rgba(243,199,104,.25) 23% 60%,transparent 61%);
+    border:2px solid var(--brass2);display:grid;place-items:center;
+    transition:left .25s ease-out,top .25s ease-out,opacity .3s;
+    animation:pulse 1.2s ease-in-out infinite}
+  .marker span{font-size:26px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  .marker em{position:absolute;top:92px;white-space:nowrap;font-style:normal;font-size:12px;font-weight:700;
+    background:var(--glass);padding:4px 8px;border-radius:999px;color:var(--brass2)}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  .box{position:absolute;border:1px solid rgba(239,230,210,.35);border-radius:6px;pointer-events:none}
+  .box i{position:absolute;top:-18px;left:0;font-size:10px;font-style:normal;color:rgba(239,230,210,.7);
+    background:rgba(0,0,0,.45);padding:1px 5px;border-radius:4px}
+
+  #topbar{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 12px 12px;
+    background:linear-gradient(180deg,rgba(0,0,0,.8),transparent)}
+  #lead{background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(216,166,74,.4);border-radius:12px;padding:10px 12px}
+  #lead small{display:block;font-size:11px;letter-spacing:.15em;color:var(--brass);text-transform:uppercase}
+  #lead div{font-size:15px;line-height:1.35;margin-top:3px}
+  #progress{display:flex;gap:6px;margin-top:8px}
+  #progress i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
+  #progress i.done{background:var(--brass2)}
+
+  #status{position:absolute;left:0;right:0;bottom:calc(92px + env(safe-area-inset-bottom));text-align:center;
+    font-size:12px;color:rgba(239,230,210,.75);text-shadow:0 1px 2px #000;pointer-events:none;padding:0 20px}
+  #manual{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));
+    display:none;background:var(--glass);color:var(--paper);border:1px solid rgba(239,230,210,.3);
+    padding:9px 14px;border-radius:999px;font-size:13px;white-space:nowrap}
+  #bottombar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;
+    padding:12px 12px calc(14px + env(safe-area-inset-bottom));
+    background:linear-gradient(0deg,rgba(0,0,0,.85),transparent)}
+  #bottombar button{flex:1;padding:14px 8px;border-radius:12px;background:var(--glass);color:var(--paper);
+    border:1px solid rgba(239,230,210,.25);font-weight:600;font-size:14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  #bottombar button.hot{background:var(--brass);color:#241a0c;border-color:var(--brass2)}
+  .badge{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--brass);
+    color:#241a0c;font-size:12px;margin-left:4px}
+
+  #loading{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.75);
+    text-align:center;padding:30px}
+  .spinner{width:44px;height:44px;border-radius:50%;border:3px solid rgba(243,199,104,.25);
+    border-top-color:var(--brass2);animation:spin 1s linear infinite;margin:0 auto 14px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- Sheet (modal) ---------- */
+  #sheetWrap{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:20}
+  #sheetWrap.on{display:block}
+  #sheet{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;
+    background:var(--paper);color:#2a2219;border-radius:18px 18px 0 0;
+    padding:20px 20px calc(24px + env(safe-area-inset-bottom));animation:up .28s ease-out}
+  @keyframes up{from{transform:translateY(100%)}to{transform:none}}
+  #sheet h2{margin:0 0 4px;font-size:24px}
+  #sheet .kicker{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#7a5a24;font-weight:700}
+  #sheet p{line-height:1.5;margin:10px 0}
+  .photo{width:100%;border-radius:8px;display:block;margin:12px 0;border:6px solid #fff;
+    box-shadow:0 4px 14px rgba(0,0,0,.25);transform:rotate(-1.2deg)}
+  .evidence{background:#fff8e8;border-left:4px solid var(--brass);padding:12px 14px;border-radius:4px;margin:12px 0;
+    font-style:italic;line-height:1.5}
+  .tag{position:relative;display:inline-block;background:var(--red);color:#fff;font-size:11px;font-weight:700;
+    padding:3px 8px;border-radius:3px;letter-spacing:.1em}
+  .sheetbtn{display:block;width:100%;padding:15px;border-radius:12px;margin-top:12px;font-weight:700;font-size:16px;
+    background:#2a2219;color:var(--paper)}
+  .sheetbtn.alt{background:transparent;color:#2a2219;border:2px solid #2a2219}
+  .nbitem{display:flex;gap:12px;padding:12px 0;border-top:1px dashed #c7b58f;align-items:flex-start}
+  .nbitem img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:3px solid #fff;flex:0 0 72px;background:#ccc}
+  .nbitem .ph{width:72px;height:72px;border-radius:6px;flex:0 0 72px;background:#d8cba9;display:grid;place-items:center;font-size:28px}
+  .nbitem b{display:block;margin-bottom:3px}
+  .nbitem small{line-height:1.45;color:#4b3f2f;display:block}
+  .locked{opacity:.45}
+  .choice{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px;border-radius:12px;
+    background:#fff8e8;border:2px solid transparent;margin-top:10px;color:#2a2219}
+  .choice.sel{border-color:var(--red)}
+  .hintlvl{background:#fff8e8;border-radius:10px;padding:12px 14px;margin-top:10px;line-height:1.5}
+
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:30}
+  #flash.go{animation:flash .45s ease-out}
+  @keyframes flash{0%{opacity:.85}100%{opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- ================= INTRO ================= -->
+<section id="intro" class="screen on">
+  <span class="stamp">CASE FILE 001</span>
+  <h1 class="serif">The Midnight Pocket Watch</h1>
+  <p class="sub">A walk-around mystery. Your home is the crime scene.</p>
+
+  <div class="file serif">
+    <p>Last night a storm knocked out the power at the Hale house. When the candles were lit, Grandpa Walter's gold pocket watch was <b>gone from the mantel</b>.</p>
+    <p>Three people were in the house. Each says they had nothing to do with it. One of them is lying about more than just their alibi.</p>
+    <p>Use your phone's camera to search <b>your own home</b>. Clues appear on ordinary objects. Tap a clue to bag it as evidence.</p>
+
+    <h3>Suspects</h3>
+    <div class="suspect"><div class="avatar" style="background:#8a3b52">D</div>
+      <div><b>Aunt Delia</b><small>Grandpa's sister. Says she went to bed at 10 PM sharp and "slept through the whole storm."</small></div></div>
+    <div class="suspect"><div class="avatar" style="background:#2f5d73">M</div>
+      <div><b>Cousin Marcus</b><small>Grandson, 19. Says he was gaming in the den all night with headphones on and "never left the couch."</small></div></div>
+    <div class="suspect"><div class="avatar" style="background:#5b6b34">F</div>
+      <div><b>Mr. Finch</b><small>Neighbor and handyman. Came over to get the power back on. Says he "never went near the mantel."</small></div></div>
+  </div>
+
+  <button class="bigbtn" id="startBtn">🔍 Start investigating</button>
+  <button class="ghost" id="practiceBtn">No camera? Play in practice mode</button>
+  <button class="ghost" id="resetBtn" style="display:none">Start the case over</button>
+  <p class="tip">Your phone will ask for camera access. Nothing is uploaded. Everything stays on your phone.</p>
+</section>
+
+<!-- ================= GAME ================= -->
+<section id="game" class="screen">
+  <video id="video" playsinline muted autoplay></video>
+  <div id="practiceBg"></div>
+  <div id="vignette"></div>
+  <div id="scanline"></div>
+  <div id="markers"></div>
+
+  <div id="topbar">
+    <div id="lead"><small id="leadKicker">Lead 1 of 4</small><div id="leadText"></div></div>
+    <div id="progress"><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div id="status">Loading…</div>
+  <button id="manual">✋ I'm pointing at it. Search by hand</button>
+
+  <div id="bottombar">
+    <button id="nbBtn">📓 Notebook <span class="badge" id="nbCount">0</span></button>
+    <button id="helpBtn">💡 Stuck?</button>
+    <button id="accuseBtn" style="display:none" class="hot">⚖️ Accuse</button>
+  </div>
+
+  <div id="loading"><div><div class="spinner"></div><div id="loadMsg">Warming up the magnifying glass…</div></div></div>
+</section>
+
+<div id="sheetWrap"><div id="sheet"></div></div>
+<div id="flash"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+/* ======================================================================
+   CASE DATA. Edit this block to write new cases.
+   "objects" are object names the camera model knows (COCO set).
+   The first one is the main target; the rest are backups so most homes work.
+   ====================================================================== */
+const CASE = {
+  key: 'detective-walk-case001',
+  clues: [
+    {
+      id: 'mug',
+      icon: '☕',
+      lead: 'Someone was up late. Search the kitchen. Look for a <b>cup or mug</b> left out.',
+      objects: ['cup', 'wine glass', 'bottle', 'bowl'],
+      title: 'The Lipstick Mug',
+      text: 'A half-finished mug of chamomile tea with a bright red lipstick mark on the rim. That shade is "Crimson Fox," Aunt Delia\'s color. Tucked under the mug is a napkin:',
+      evidence: '"Midnight cake. Do NOT tell my doctor!! — D"',
+      note: 'Delia said she slept from 10 PM on. She was actually up and eating cake in the kitchen.',
+      hints: [
+        'Point the camera at any cup, mug, glass, bottle or bowl. The kitchen counter or a table is a good place to look.',
+        'Hold the phone steady about 2–3 feet away, with the whole cup in view and decent light.'
+      ]
+    },
+    {
+      id: 'clock',
+      icon: '🕰️',
+      lead: 'Find out when the lights went out. Look for a <b>clock</b>, or anything electronic with a screen.',
+      objects: ['clock', 'tv', 'microwave', 'oven', 'laptop'],
+      title: 'The Stopped Clock',
+      text: 'Every electric clock in the house froze when the power cut out. Grandpa wound his pocket watch at 11:30, so it was still on the mantel then. Taped beside the clock is Grandpa\'s note:',
+      evidence: '"Power out 11:42. Lit candles at 12:10. Watch GONE. Lights back on 12:15. Finch knocked at 12:20."',
+      note: 'The watch was taken during the blackout, between 11:42 and 12:10. Mr. Finch didn\'t arrive until 12:20, after the theft.',
+      hints: [
+        'Any clock works. So does a TV, microwave, oven or laptop, since they all have screens that went dark in the blackout.',
+        'A microwave or oven in the kitchen is often the easiest one to find.'
+      ]
+    },
+    {
+      id: 'flyer',
+      icon: '📕',
+      lead: 'Someone hid something between pages. Check a <b>book</b> (or a remote or keyboard nearby).',
+      objects: ['book', 'remote', 'keyboard', 'cell phone'],
+      title: 'The Pawn Shop Flyer',
+      text: 'Folded inside is a crumpled flyer: "GOLD RUSH PAWN: We buy watches & jewelry. Cash same day." Scribbled on the back in pencil:',
+      evidence: '"owe Jax $200 by FRI!!!" signed with a little doodle of a game controller and the tag "M4RC"',
+      note: 'Whoever wrote this owes money fast and was looking at selling gold. "M4RC" is Marcus\'s gamer tag.',
+      hints: [
+        'Look at a bookshelf or a nightstand. A TV remote, computer keyboard or phone works too.',
+        'Books are easiest to detect when you can see the cover face-on, not just the spines.'
+      ]
+    },
+    {
+      id: 'cushion',
+      icon: '🎮',
+      lead: 'Check where someone said they "never left." Search a <b>couch, chair, or bed</b>.',
+      objects: ['couch', 'chair', 'bed', 'bench'],
+      title: 'The Dead Controller',
+      text: 'Wedged between the cushions is a game controller. Its last-session log on the console reads:',
+      evidence: '"Session ended unexpectedly: 11:42 PM (power loss). Next login: 12:31 AM."',
+      note: 'The console was dead from 11:42 to 12:31. Marcus could NOT have been gaming "all night," so his alibi is false.',
+      hints: [
+        'Any couch, armchair, dining chair or bed will do.',
+        'Step back so the whole piece of furniture fits on screen.'
+      ]
+    }
+  ],
+  suspects: [
+    { id:'delia',  name:'Aunt Delia',    color:'#8a3b52', letter:'D' },
+    { id:'marcus', name:'Cousin Marcus', color:'#2f5d73', letter:'M' },
+    { id:'finch',  name:'Mr. Finch',     color:'#5b6b34', letter:'F' }
+  ],
+  culprit: 'marcus',
+  wrong: {
+    delia: 'Delia lied, but only about her midnight cake. Her napkin note explains why she was up. Nothing ties her to money trouble or the mantel.',
+    finch: 'Grandpa\'s note shows Finch knocked at 12:20. The watch was already missing at 12:10. He arrived too late.'
+  },
+  solution: 'When the power died at 11:42, Marcus\'s game shut off and the house went dark. He owed Jax $200 by Friday and had already been looking at the pawn shop. In the blackout he slipped from the den to the mantel and pocketed Grandpa\'s watch. His "gaming all night" alibi falls apart because the console was dead until 12:31. Delia was just sneaking cake, and Finch didn\'t arrive until after the watch was gone.',
+  accuseHints: [
+    'Two suspects lied. Look for the one whose lie hides a <b>motive</b>, not an embarrassing snack.',
+    'Compare the controller log with Marcus\'s claim, then reread the back of the pawn flyer.'
+  ]
+};
+
+/* ======================================================================
+   STATE
+   ====================================================================== */
+let state = { found: [], solved: false };
+function load(){ try{ const s = JSON.parse(localStorage.getItem(CASE.key)); if(s && Array.isArray(s.found)) state = s; }catch(e){} }
+function save(){ try{ localStorage.setItem(CASE.key, JSON.stringify(state)); }catch(e){} }
+load();
+
+const $ = id => document.getElementById(id);
+const video = $('video');
+let model = null, practice = false, scanning = false, stageStart = 0, lastSeen = 0, hintLevel = 0;
+let markerEl = null, markerPos = null;
+
+function stage(){ return state.found.length; }
+function current(){ return CASE.clues[stage()]; }
+
+if(state.found.length){ $('resetBtn').style.display = 'block'; $('startBtn').textContent = '🔍 Continue the case'; }
+
+/* ======================================================================
+   START
+   ====================================================================== */
+$('startBtn').onclick = () => begin(false);
+$('practiceBtn').onclick = () => begin(true);
+$('resetBtn').onclick = () => { state = {found:[], solved:false}; save(); location.reload(); };
+
+async function begin(isPractice){
+  practice = isPractice;
+  $('intro').classList.remove('on'); $('game').classList.add('on');
+  updateHUD();
+  if(practice){ startPractice(); return; }
+
+  $('loadMsg').textContent = 'Asking for your camera…';
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720} }, audio:false });
+    video.srcObject = stream; await video.play();
+  }catch(err){
+    $('loadMsg').innerHTML = 'Couldn\'t open the camera.<br><small style="color:#8a7f6b">The page must be opened over https (like GitHub Pages), and camera access must be allowed.</small><br><br><button class="bigbtn" style="margin-top:0" onclick="startPractice()">Play in practice mode</button>';
+    return;
+  }
+  $('loadMsg').textContent = 'Loading the clue detector (first time takes a few seconds)…';
+  try{
+    model = await cocoSsd.load({ base:'lite_mobilenet_v2' });
+  }catch(err){
+    $('loadMsg').innerHTML = 'Couldn\'t load the clue detector. Check your internet connection and try again.<br><br><button class="bigbtn" style="margin-top:0" onclick="location.reload()">Retry</button>';
+    return;
+  }
+  $('loading').style.display = 'none';
+  if(stage() >= CASE.clues.length){ allFound(); return; }
+  scanning = true; stageStart = Date.now();
+  detectLoop();
+}
+
+/* ======================================================================
+   DETECTION
+   ====================================================================== */
+async function detectLoop(){
+  if(!scanning){ return; }
+  if(model && video.readyState >= 2 && !sheetOpen()){
+    let preds = [];
+    try{ preds = await model.detect(video, 12, 0.42); }catch(e){}
+    handlePreds(preds);
+  }
+  setTimeout(detectLoop, 220);
+}
+
+function videoToScreen(b){
+  const vw = video.videoWidth, vh = video.videoHeight, sw = innerWidth, sh = innerHeight;
+  const s = Math.max(sw/vw, sh/vh), ox = (sw - vw*s)/2, oy = (sh - vh*s)/2;
+  return { x:b[0]*s+ox, y:b[1]*s+oy, w:b[2]*s, h:b[3]*s };
+}
+
+function handlePreds(preds){
+  const clue = current(); if(!clue) return;
+  const layer = $('markers');
+  layer.querySelectorAll('.box').forEach(n => n.remove());
+
+  // faint boxes on everything seen, for the "scanner" feel
+  const seen = [];
+  preds.forEach(p => {
+    const r = videoToScreen(p.bbox);
+    seen.push(p.class);
+    const d = document.createElement('div'); d.className = 'box';
+    d.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
+    d.innerHTML = `<i>${p.class}</i>`; layer.appendChild(d);
+  });
+
+  // best match for the current lead (earlier objects in the list win)
+  let best = null, bestRank = 99;
+  preds.forEach(p => { const rank = clue.objects.indexOf(p.class); if(rank > -1 && (rank < bestRank || (rank === bestRank && p.score > best.score))){ best = p; bestRank = rank; } });
+
+  if(best){
+    const r = videoToScreen(best.bbox);
+    showMarker(r.x + r.w/2, r.y + r.h/2, best.class);
+    lastSeen = Date.now();
+    setStatus('Something\'s here… <b style="color:#f3c768">tap the glowing clue</b>');
+  }else{
+    if(Date.now() - lastSeen > 900) hideMarker();
+    const uniq = [...new Set(seen)];
+    setStatus(uniq.length ? 'Scanning… I see: ' + uniq.slice(0,4).join(', ') : 'Scanning… walk around slowly');
+  }
+
+  // offer manual fallback after 40s on one lead
+  $('manual').style.display = (Date.now() - stageStart > 40000 && !best) ? 'block' : 'none';
+}
+
+function showMarker(x, y, label){
+  const clue = current();
+  if(!markerEl){
+    markerEl = document.createElement('button');
+    markerEl.className = 'marker';
+    markerEl.onclick = collect;
+    $('markers').appendChild(markerEl);
+  }
+  markerEl.innerHTML = `<span>${clue.icon}</span><em>Clue on the ${label}</em>`;
+  markerEl.style.left = x + 'px'; markerEl.style.top = y + 'px'; markerEl.style.opacity = 1;
+  markerPos = {x, y};
+}
+function hideMarker(){ if(markerEl){ markerEl.remove(); markerEl = null; } }
+function setStatus(h){ $('status').innerHTML = h; }
+
+$('manual').onclick = () => {
+  setStatus('Tap the spot where the object is');
+  $('manual').style.display = 'none';
+  const once = e => {
+    $('markers').removeEventListener('click', once);
+    const t = e.touches ? e.touches[0] : e;
+    showMarker(t.clientX, t.clientY, current().objects[0]);
+  };
+  setTimeout(() => $('markers').addEventListener('click', once), 50);
+};
+
+/* ======================================================================
+   PRACTICE MODE (no camera)
+   ====================================================================== */
+function startPractice(){
+  practice = true;
+  $('loading').style.display = 'none';
+  $('practiceBg').style.display = 'block';
+  $('scanline').style.display = 'block';
+  if(stage() >= CASE.clues.length){ allFound(); return; }
+  scanning = true; stageStart = Date.now();
+  practiceSpawn();
+}
+function practiceSpawn(){
+  hideMarker();
+  const clue = current(); if(!clue) return;
+  setStatus('Practice mode: searching the room…');
+  setTimeout(() => {
+    if(!current() || current() !== clue) return;
+    const x = innerWidth * (0.25 + Math.random()*0.5), y = innerHeight * (0.35 + Math.random()*0.3);
+    showMarker(x, y, clue.objects[0]);
+    setStatus('Something\'s here… <b style="color:#f3c768">tap the glowing clue</b>');
+  }, 1600);
+}
+
+/* ======================================================================
+   COLLECT A CLUE
+   ====================================================================== */
+function snapshot(){
+  if(practice || !video.videoWidth) return null;
+  try{
+    const c = document.createElement('canvas');
+    const w = 360, h = Math.round(w * video.videoHeight / video.videoWidth);
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(video, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', 0.6);
+  }catch(e){ return null; }
+}
+
+function collect(){
+  const clue = current(); if(!clue) return;
+  const img = snapshot();
+  const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  if(navigator.vibrate) navigator.vibrate(60);
+  hideMarker();
+  state.found.push({ id: clue.id, img, time: Date.now() }); save();
+  hintLevel = 0;
+  updateHUD();
+
+  openSheet(`
+    <div class="kicker">Evidence bagged · ${stage()} of ${CASE.clues.length}</div>
+    <h2 class="serif">${clue.icon} ${clue.title}</h2>
+    ${img ? `<img class="photo" src="${img}" alt="Where you found it">` : ''}
+    <p>${clue.text}</p>
+    <div class="evidence serif">${clue.evidence}</div>
+    <p><span class="tag">DETECTIVE'S NOTE</span><br>${clue.note}</p>
+    <button class="sheetbtn" id="contBtn">${stage() >= CASE.clues.length ? 'I\'ve got everything →' : 'Next lead →'}</button>
+  `);
+  $('contBtn').onclick = () => {
+    closeSheet();
+    if(stage() >= CASE.clues.length){ allFound(); return; }
+    stageStart = Date.now(); lastSeen = 0;
+    if(practice) practiceSpawn();
+  };
+}
+
+function updateHUD(){
+  const n = stage(), total = CASE.clues.length;
+  document.querySelectorAll('#progress i').forEach((el, i) => el.classList.toggle('done', i < n));
+  $('nbCount').textContent = n;
+  if(n < total){
+    $('leadKicker').textContent = `Lead ${n+1} of ${total}`;
+    $('leadText').innerHTML = CASE.clues[n].lead;
+  }else{
+    $('leadKicker').textContent = 'All evidence found';
+    $('leadText').innerHTML = state.solved ? 'Case closed. Nice work, detective.' : 'Review your notebook, then make your accusation.';
+  }
+}
+
+function allFound(){
+  scanning = false; hideMarker();
+  $('markers').innerHTML = '';
+  $('manual').style.display = 'none';
+  $('accuseBtn').style.display = 'block';
+  $('helpBtn').style.display = state.solved ? 'none' : 'block';
+  setStatus('');
+  updateHUD();
+}
+
+/* ======================================================================
+   NOTEBOOK
+   ====================================================================== */
+$('nbBtn').onclick = () => {
+  let html = `<div class="kicker">Case 001</div><h2 class="serif">📓 Detective's Notebook</h2>`;
+  CASE.clues.forEach((c, i) => {
+    const f = state.found.find(x => x.id === c.id);
+    if(f){
+      html += `<div class="nbitem">${f.img ? `<img src="${f.img}">` : `<div class="ph">${c.icon}</div>`}
+        <div><b>${c.title}</b><small><i>${c.evidence}</i></small><small style="margin-top:4px">${c.note}</small></div></div>`;
+    }else{
+      html += `<div class="nbitem locked"><div class="ph">❓</div><div><b>Clue ${i+1}</b><small>Not found yet.</small></div></div>`;
+    }
+  });
+  html += `<button class="sheetbtn alt" onclick="closeSheet()">Back to searching</button>`;
+  openSheet(html);
+};
+
+/* ======================================================================
+   HELPER (only when stuck)
+   ====================================================================== */
+$('helpBtn').onclick = () => {
+  const done = stage() >= CASE.clues.length;
+  const list = done ? CASE.accuseHints : current().hints;
+  let html = `<div class="kicker">The Helper</div><h2 class="serif">💡 A little nudge</h2>`;
+  if(hintLevel === 0) html += `<p>Only use these if you're really stuck. Each tap reveals one more hint.</p>`;
+  for(let i = 0; i < hintLevel && i < list.length; i++) html += `<div class="hintlvl">${list[i]}</div>`;
+  if(hintLevel < list.length) html += `<button class="sheetbtn" id="moreHint">${hintLevel === 0 ? 'Show a hint' : 'Show another hint'}</button>`;
+  else html += `<p style="color:#7a5a24"><i>That's every hint for this step.</i></p>`;
+  html += `<button class="sheetbtn alt" onclick="closeSheet()">Close</button>`;
+  openSheet(html);
+  const mb = $('moreHint'); if(mb) mb.onclick = () => { hintLevel++; $('helpBtn').onclick(); };
+};
+
+/* ======================================================================
+   ACCUSATION
+   ====================================================================== */
+$('accuseBtn').onclick = () => {
+  if(state.solved){ showSolution(); return; }
+  let picked = null;
+  let html = `<div class="kicker">The moment of truth</div><h2 class="serif">⚖️ Who took the watch?</h2>
+    <p>Choose carefully. Check your notebook first if you're not sure.</p>`;
+  CASE.suspects.forEach(s => html += `<button class="choice" data-id="${s.id}"><div class="avatar" style="background:${s.color}">${s.letter}</div><b>${s.name}</b></button>`);
+  html += `<button class="sheetbtn" id="lockIn" disabled style="opacity:.4">Make the accusation</button>
+           <button class="sheetbtn alt" onclick="closeSheet()">Not yet</button>`;
+  openSheet(html);
+  document.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.choice').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel'); picked = b.dataset.id;
+    const l = $('lockIn'); l.disabled = false; l.style.opacity = 1;
+  });
+  $('lockIn').onclick = () => {
+    if(picked === CASE.culprit){ state.solved = true; save(); updateHUD(); $('helpBtn').style.display='none'; showSolution(true); }
+    else{
+      const s = CASE.suspects.find(x => x.id === picked);
+      openSheet(`<div class="kicker" style="color:#b3392c">Not quite</div><h2 class="serif">It wasn't ${s.name}</h2>
+        <p>${CASE.wrong[picked]}</p><button class="sheetbtn" onclick="closeSheet();$('accuseBtn').onclick()">Try again</button>
+        <button class="sheetbtn alt" onclick="closeSheet();$('nbBtn').onclick()">Review notebook</button>`);
+    }
+  };
+};
+
+function showSolution(fresh){
+  openSheet(`<div class="kicker">${fresh ? 'Case closed' : 'Solution'}</div>
+    <h2 class="serif">🎉 It was Cousin Marcus</h2>
+    <div class="evidence serif">${CASE.solution}</div>
+    <p>Grandpa's watch turned up in Marcus's jacket pocket, still ticking.</p>
+    <button class="sheetbtn" onclick="closeSheet()">Back</button>
+    <button class="sheetbtn alt" onclick="state={found:[],solved:false};save();location.reload()">Play again</button>`);
+}
+
+/* ======================================================================
+   SHEET HELPERS
+   ====================================================================== */
+function openSheet(html){ $('sheet').innerHTML = html; $('sheetWrap').classList.add('on'); $('sheet').scrollTop = 0; }
+function closeSheet(){ $('sheetWrap').classList.remove('on'); }
+function sheetOpen(){ return $('sheetWrap').classList.contains('on'); }
+$('sheetWrap').addEventListener('click', e => { if(e.target.id === 'sheetWrap') closeSheet(); });
+</script>
+</body>
+</html>
