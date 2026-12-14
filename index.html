@@ -254,7 +254,28 @@
     background:radial-gradient(circle at 50% 40%,#5d4b3a,#241b13);border:8px solid #fff;border-bottom-width:28px;
     box-shadow:0 4px 14px rgba(0,0,0,.25);transform:rotate(-1.5deg)}
   .areahint{width:100%;border-radius:6px;border:6px solid #fff;margin-top:10px;box-shadow:0 3px 10px rgba(0,0,0,.25)}
-</style>
+  /* ---------- sideways (landscape) layout ---------- */
+  @media (orientation: landscape) and (max-height: 560px){
+    #topbar{padding:calc(8px + env(safe-area-inset-top)) calc(300px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));background:linear-gradient(180deg,rgba(0,0,0,.7),transparent)}
+    #lead{padding:7px 10px} #leadText{font-size:13px} #leadThumb{width:36px;height:36px;flex-basis:36px}
+    #progress{margin-top:5px}
+    #heat,#meter{top:calc(8px + env(safe-area-inset-top));left:auto;right:calc(12px + env(safe-area-inset-right));transform:none;width:270px}
+    #status{bottom:calc(66px + env(safe-area-inset-bottom));font-size:12px}
+    #bottombar{left:auto;width:min(420px,52vw);padding:8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 8px;background:none}
+    #bottombar button{padding:10px 6px;font-size:13px}
+    #shutter{left:auto;right:calc(22px + env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%)}
+    #shutter:active{transform:translateY(-50%) scale(.94)}
+    #manual{bottom:calc(100px + env(safe-area-inset-bottom))}
+    #manual.high{left:auto;right:calc(116px + env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%)}
+    #areas{left:calc(12px + env(safe-area-inset-left));right:auto;bottom:calc(14px + env(safe-area-inset-bottom));justify-content:flex-start;max-width:44vw}
+    #status.snap{left:calc(12px + env(safe-area-inset-left));right:auto;width:42vw;text-align:left;bottom:calc(92px + env(safe-area-inset-bottom))}
+    #reticle{width:52vmin;height:52vmin;margin:-26vmin 0 0 -26vmin}
+    .prop .ptag{top:-30px}
+    #sheet{left:calc(50% - min(320px,47vw));right:auto;width:min(640px,94vw);max-height:94%}
+    .photo,.evphoto{max-height:46vh}
+    #ink{padding-top:calc(24px + env(safe-area-inset-top))} #ink .line{font-size:19px;margin:6px 0}
+  }
+  </style>
 </head>
 <body>
 
@@ -281,7 +302,7 @@
   <button class="bigbtn" id="startBtn">📸 Choose where to play</button>
   <button class="ghost" id="practiceBtn">No camera? Play in practice mode</button>
   <button class="ghost" id="resetBtn" style="display:none">Start the case over</button>
-  <p class="tip">Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
+  <p class="tip">📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
 </section>
 
 <!-- ================= GAME ================= -->
@@ -592,15 +613,21 @@ function startSnaps(){
 }
 function updateSnapUI(){
   const n = state.areas.length, enough = canBuild();
-  if(!n) setStatus('Frame an area and tap the shutter');
+  const full = n >= MAX_AREAS, m = $('manual');
+  if(!n) setStatus(landscape() ? 'Frame a wide area and tap the shutter' : 'Tip: turn your phone sideways for wider shots');
+  else if(!enough && full) setStatus('I couldn\'t find enough everyday things in these photos. Clear them and try wider shots with better light.');
   else if(!enough) setStatus(`${n} area${n > 1 ? 's' : ''} saved. I need a bit more to hide everything. Snap another spot.`);
-  else setStatus(`${n} areas saved. Snap more, or start the case.`);
-  const m = $('manual');
+  else setStatus(full ? `${n} areas saved. Ready when you are!` : `${n} areas saved. Snap more, or start the case.`);
   m.classList.add('high'); $('status').classList.add('snap');
-  if(n >= 2 && enough){ m.style.display = 'block'; m.textContent = '🕵️ Hide the evidence & start'; } else m.style.display = 'none';
-  $('shutter').style.display = n >= MAX_AREAS ? 'none' : 'block';
+  if(enough && (n >= 2 || full)){ m.style.display = 'block'; m.textContent = '🕵️ Hide the evidence & start'; m.onclick = manualDefault; }
+  else if(full){ m.style.display = 'block'; m.textContent = '↺ Clear photos & try again'; m.onclick = clearSnaps; }
+  else m.style.display = 'none';
+  $('shutter').style.display = full ? 'none' : 'block';
 }
 function canBuild(){ return !!assign(true); }
+function landscape(){ return innerWidth > innerHeight; }
+function clearSnaps(){ state.areas = []; state.cast = {}; candidates = []; save(); $('areas').innerHTML = ''; $('manual').onclick = manualDefault; updateSnapUI(); }
+addEventListener('resize', () => { if(phase === 'snap') updateSnapUI(); });
 
 $('shutter').onclick = async () => {
   if(phase !== 'snap') return;
@@ -673,6 +700,9 @@ function assign(dry){
       const s = c.score - rank*.12 - (areaUse[c.area] || 0)*.25;      // prefer a fresh area each time
       if(s > bestS){ best = c; bestS = s; }
     });
+    if(!best){                                                       // no ideal match: borrow any unused object
+      pool.forEach(c => { if(!used.has(key(c))){ const s = c.score - (areaUse[c.area] || 0)*.25; if(s > bestS){ best = c; bestS = s; } } });
+    }
     if(!best) return null;
     used.add(key(best)); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
     cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area };
@@ -733,7 +763,8 @@ async function tickLens(){
 }
 function practiceLens(target){
   const W = innerWidth, H = innerHeight;
-  const boxes = { window:[W*.08, H*.26, W*.84, H*.3], mug:[W*.32, H*.34, W*.36, H*.26], stand:[W*.3, H*.3, W*.4, H*.3], seat:[W*.05, H*.35, W*.9, H*.3] };
+  const ww = Math.min(W*.84, H*.5*16/9);
+  const boxes = { window:[W/2 - ww/2, H*.28, ww, ww*9/16/.9], mug:[W*.32, H*.34, W*.36, H*.26], stand:[W*.3, H*.3, W*.4, H*.3], seat:[W*.05, H*.35, W*.9, H*.3] };
   if(!target) return;
   heat = Math.min(1, elapsed() / 2500);
   if(elapsed() < 2500) return;
