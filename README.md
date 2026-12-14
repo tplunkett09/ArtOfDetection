@@ -1,14 +1,16 @@
 # The Art of Detection
 
-A walk-around detective game for your phone. Your phone becomes a **detective's lens**: scan your room, and your real things transform into the crime scene. Your TV becomes a shattered window, a cup becomes a mug with a lipstick mark, a plant becomes Grandpa's empty watch stand, and your couch hides a game controller.
+A walk-around detective game for your phone. Your phone becomes a **detective's lens**. Snap the areas you want to play in, the game secretly hides the evidence among your real things, and you don't know where until your lens finds it. Your TV becomes a shattered window, a cup becomes a mug with a lipstick mark, a plant becomes Grandpa's empty watch stand, and your couch hides a game controller.
 
 **Case 001: The Midnight Pocket Watch**
 
 ## How it works
 
-1. **Scan.** Sweep the camera around the room. The lens only uses objects it recognizes reliably (TV, laptop, cup, bottle, plant, clock, couch, chair, bed…) and confirms each one over several frames.
-2. **Cast.** Each prop is assigned to one of your real items, and the corkboard shows your photo next to what it becomes.
-3. **Investigate.** Point the lens at your items to see the props laid over them, tracking as you move and matched to the room's lighting. Tap them to examine, then do the real actions: match a red color, turn off the lights to read invisible ink, dig in a couch cushion.
+1. **Choose where to play.** Snap 2–5 still photos of areas you're happy to search (a TV wall, a counter, the couch). Each still is studied carefully: the full photo plus four zoomed-in sections, keeping only objects confirmed more than once. Only objects the camera recognizes reliably are used (TV, laptop, cup, bottle, plant, clock, couch, chair, bed…).
+2. **The evidence is hidden in secret.** The game picks which of your real items hide each prop, spread across different areas, and never shows you the list.
+3. **Hunt.** Leads are riddles. A warmer/colder *instinct meter* compares what your camera sees to the area where the evidence is hidden. When your lens lands on the right item, the prop materializes over it (a shattered window, a lipstick mug, an empty watch stand, a buried controller). Tap to examine, then do the real actions: match a red color, turn off the lights to read invisible ink, dig in a cushion.
+4. **Stuck?** Hints go from a riddle nudge, to the area photo, to naming the item.
+5. **Reveal.** After the accusation, a corkboard shows each of your real items next to what it was hiding.
 
 ## Playing
 
