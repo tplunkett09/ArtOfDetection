@@ -275,6 +275,22 @@
     .photo,.evphoto{max-height:46vh}
     #ink{padding-top:calc(24px + env(safe-area-inset-top))} #ink .line{font-size:19px;margin:6px 0}
   }
+  /* ---------- lens / zoom pills ---------- */
+  #zoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(180px + env(safe-area-inset-bottom));display:none;gap:8px;z-index:6;
+    background:rgba(0,0,0,.35);padding:5px;border-radius:999px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #zoom button{min-width:38px;height:38px;padding:0 8px;border-radius:999px;background:rgba(20,18,15,.7);color:#fff;font-size:12px;font-weight:700}
+  #zoom button.on{background:rgba(20,18,15,.9);color:var(--brass2);font-size:14px;box-shadow:0 0 0 1.5px var(--brass2) inset}
+  #zoom.side{left:auto;right:calc(10px + env(safe-area-inset-right));bottom:auto;top:50%;transform:translateY(-50%);flex-direction:column}
+  #status.snap{bottom:calc(232px + env(safe-area-inset-bottom)) !important}
+  #areas{bottom:calc(270px + env(safe-area-inset-bottom)) !important}
+  #manual.high{bottom:calc(344px + env(safe-area-inset-bottom)) !important}
+  @media (orientation: landscape) and (max-height: 560px){
+    #zoom{left:auto;right:calc(18px + env(safe-area-inset-right));bottom:auto;top:calc(50% - 50px);transform:translateY(-100%);flex-direction:column}
+    #zoom.side{top:50%;transform:translateY(-50%)}
+    #status.snap{bottom:calc(92px + env(safe-area-inset-bottom)) !important}
+    #areas{bottom:calc(14px + env(safe-area-inset-bottom)) !important}
+    #manual.high{bottom:auto !important}
+  }
   </style>
 </head>
 <body>
@@ -328,6 +344,7 @@
   <div id="status"></div>
   <button id="manual"></button>
   <button id="shutter" aria-label="Snap this area"></button>
+  <div id="zoom"></div>
 
   <div id="bottombar">
     <button id="nbBtn">📓 Notebook <span class="badge" id="nbCount">0</span></button>
@@ -481,8 +498,8 @@ async function begin(isPractice){
   if(practice){ $('loading').style.display = 'none'; $('practiceBg').style.display = 'block'; return enterPhase(); }
   $('loadMsg').textContent = 'Asking for your camera…';
   try{
-    const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080} }, audio:false });
-    video.srcObject = stream; await video.play();
+    await openCamera(null);
+    await setupLenses();
   }catch(err){
     $('loadMsg').innerHTML = 'Couldn\'t open the camera.<br><small style="color:#8a7f6b">Open this page over https (like GitHub Pages) and allow camera access.</small><br><br><button class="bigbtn" style="margin-top:0" onclick="location.reload()">Try again</button>';
     return;
@@ -537,7 +554,60 @@ function resetStage(){
 function vToS(b){
   const vw = video.videoWidth || innerWidth, vh = video.videoHeight || innerHeight, sw = innerWidth, sh = innerHeight;
   const s = Math.max(sw/vw, sh/vh), ox = (sw - vw*s)/2, oy = (sh - vh*s)/2;
-  return { x:b[0]*s+ox, y:b[1]*s+oy, w:b[2]*s, h:b[3]*s };
+  const cx = sw/2, cy = sh/2;                                   // digital zoom scales the view around the centre
+  return { x:cx + (b[0]*s+ox - cx)*dz, y:cy + (b[1]*s+oy - cy)*dz, w:b[2]*s*dz, h:b[3]*s*dz };
+}
+function viewRect(src){                                         // the part of the frame the player can actually see
+  const vw = src.videoWidth || src.width, vh = src.videoHeight || src.height;
+  return [vw*(1-1/dz)/2, vh*(1-1/dz)/2, vw/dz, vh/dz];
+}
+
+/* ======================================================================
+   LENSES: iPhone Safari lists each back camera separately, so .5× and
+   telephoto are real lens switches. Phones without them get a digital 2×.
+   ====================================================================== */
+let lenses = [], lensIdx = 0, dz = 1, curDevice = null;
+async function openCamera(deviceId){
+  if(video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+  const v = deviceId ? { deviceId:{ exact:deviceId } } : { facingMode:{ ideal:'environment' } };
+  const stream = await navigator.mediaDevices.getUserMedia({ video:{ ...v, width:{ideal:1920}, height:{ideal:1080} }, audio:false });
+  video.srcObject = stream; await video.play();
+  curDevice = (stream.getVideoTracks()[0].getSettings() || {}).deviceId || deviceId;
+}
+async function setupLenses(){
+  let devs = [];
+  try{ devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); }catch(e){}
+  const back = devs.filter(d => /back|rear|environment/i.test(d.label) && !/dual|triple|desk/i.test(d.label));
+  const uw = back.find(d => /ultra/i.test(d.label)), tele = back.find(d => /tele/i.test(d.label));
+  const wide = back.find(d => !/ultra|tele/i.test(d.label));
+  lenses = [];
+  if(uw) lenses.push({ label:'.5×', deviceId:uw.deviceId, zoom:1 });
+  lenses.push({ label:'1×', deviceId: wide ? wide.deviceId : null, zoom:1 });
+  if(tele) lenses.push({ label:'Tele', deviceId:tele.deviceId, zoom:1 });
+  lenses.push({ label: tele ? '2× digital' : '2×', deviceId: wide ? wide.deviceId : null, zoom:2, short:'2×' });
+  let saved = null; try{ saved = localStorage.getItem('aod-lens'); }catch(e){}
+  lensIdx = Math.max(0, lenses.findIndex(l => l.label === saved));
+  if(lensIdx === 0 && saved !== lenses[0].label) lensIdx = lenses.findIndex(l => l.label === '1×');
+  await useLens(lensIdx, true);
+  drawZoom();
+}
+async function useLens(i, quiet){
+  const L = lenses[i]; if(!L) return;
+  try{
+    if(L.deviceId && L.deviceId !== curDevice) await openCamera(L.deviceId);
+  }catch(e){ if(!quiet) toast('That lens isn\'t available'); return; }
+  lensIdx = i; dz = L.zoom;
+  video.style.transform = dz > 1 ? `scale(${dz})` : '';
+  CASE.props.forEach(p => { track[p.id].hits = 0; });
+  try{ localStorage.setItem('aod-lens', L.label); }catch(e){}
+  drawZoom();
+}
+function drawZoom(){
+  const z = $('zoom'); if(practice || lenses.length < 2){ z.style.display = 'none'; return; }
+  z.innerHTML = lenses.map((l, i) => `<button class="${i === lensIdx ? 'on' : ''}" data-i="${i}">${l.short || l.label}</button>`).join('');
+  z.querySelectorAll('button').forEach(b => b.onclick = () => { if(+b.dataset.i !== lensIdx) useLens(+b.dataset.i); });
+  z.style.display = phase === 'snap' || phase === 'case' ? 'flex' : 'none';
+  z.classList.toggle('side', phase !== 'snap');
 }
 function crop(src, b, size){
   const c = document.createElement('canvas'), sc = size / Math.max(b[2], b[3]);
@@ -556,9 +626,9 @@ function fingerprint(src, b){
 }
 function similarity(a, b){ let s = 0; for(let i = 0; i < 64; i++) s += Math.min(a[i], b[i]); return s; }
 // "gist" of a whole view: tiny greyscale layout + colour mix. Used for the warmer/colder meter.
-function gistOf(src, w, h){
+function gistOf(src, r){
   const c = document.createElement('canvas'); c.width = 16; c.height = 12;
-  const x = c.getContext('2d'); x.drawImage(src, 0, 0, w, h, 0, 0, 16, 12);
+  const x = c.getContext('2d'); x.drawImage(src, r[0], r[1], r[2], r[3], 0, 0, 16, 12);
   const d = x.getImageData(0, 0, 16, 12).data, g = [];
   for(let i = 0; i < d.length; i += 4) g.push(.299*d[i] + .587*d[i+1] + .114*d[i+2]);
   const m = g.reduce((a,b) => a+b, 0)/g.length, sd = Math.sqrt(g.reduce((a,b) => a + (b-m)**2, 0)/g.length) || 1;
@@ -610,6 +680,7 @@ function startSnaps(){
   $('leadThumb').style.display = 'none';
   $('shutter').style.display = 'block'; $('areas').innerHTML = ''; $('areas').style.display = 'flex';
   $('helpBtn').style.display = 'block'; updateHUD(); updateSnapUI();
+  drawZoom();
 }
 function updateSnapUI(){
   const n = state.areas.length, enough = canBuild();
@@ -617,7 +688,7 @@ function updateSnapUI(){
   if(!n) setStatus(landscape() ? 'Frame a wide area and tap the shutter' : 'Tip: turn your phone sideways for wider shots');
   else if(!enough && full) setStatus('I couldn\'t find enough everyday things in these photos. Clear them and try wider shots with better light.');
   else if(!enough) setStatus(`${n} area${n > 1 ? 's' : ''} saved. I need a bit more to hide everything. Snap another spot.`);
-  else setStatus(full ? `${n} areas saved. Ready when you are!` : `${n} areas saved. Snap more, or start the case.`);
+  else setStatus(full ? `${n} areas saved. Ready when you are!` : `${n} area${n > 1 ? 's' : ''} saved. Snap more, or start the case.`);
   m.classList.add('high'); $('status').classList.add('snap');
   if(enough && (n >= 2 || full)){ m.style.display = 'block'; m.textContent = '🕵️ Hide the evidence & start'; m.onclick = manualDefault; }
   else if(full){ m.style.display = 'block'; m.textContent = '↺ Clear photos & try again'; m.onclick = clearSnaps; }
@@ -641,10 +712,11 @@ $('shutter').onclick = async () => {
       const fake = [['tv','cup'],['potted plant','couch'],['bottle','chair']][idx % 3];
       found = fake.map(c => ({ area:idx, cls:c, label:LABEL[c], score:.9, img:null, hist:null }));
     }else{
-      const still = document.createElement('canvas'); still.width = video.videoWidth; still.height = video.videoHeight;
-      still.getContext('2d').drawImage(video, 0, 0);
+      const vr = viewRect(video), still = document.createElement('canvas');
+      still.width = Math.round(vr[2]); still.height = Math.round(vr[3]);
+      still.getContext('2d').drawImage(video, vr[0], vr[1], vr[2], vr[3], 0, 0, still.width, still.height);
       thumb = crop(still, [0, 0, still.width, still.height], 240).toDataURL('image/jpeg', .6);
-      gist = gistOf(still, still.width, still.height);
+      gist = gistOf(still, [0, 0, still.width, still.height]);
       found = await studyStill(still, idx);
     }
   }catch(e){ console.log(e); }
@@ -755,7 +827,7 @@ async function tickLens(){
   if(target){
     const area = state.areas[state.cast[target].area];
     let h = .05;
-    if(area && area.gist){ const s = gistSim(gistOf(video, video.videoWidth, video.videoHeight), area.gist); h = Math.max(0, Math.min(.7, (s - .35) / .45 * .7)); }
+    if(area && area.gist){ const s = gistSim(gistOf(video, viewRect(video)), area.gist); h = Math.max(0, Math.min(.7, (s - .35) / .45 * .7)); }
     if(track[target].near > .3) h = Math.max(h, .8);                 // the right kind of thing is in view
     if(track[target].hits >= 3) h = 1;
     heat = heat*.7 + h*.3;
@@ -828,6 +900,7 @@ function startStep(){
       if(st.type === 'dark'){ $('practiceBg').style.filter = 'brightness(.15)'; setTimeout(actionDone, 700); } else actionDone(); };
   }
   updateHUD();
+  drawZoom();
 }
 function tickFind(st){
   const tr = track[st.prop], seen = tr.hits >= (practice ? 1 : 3) && Date.now() - tr.last < 900;
@@ -921,6 +994,7 @@ function allFound(){
   $('leadKicker').textContent = 'All evidence found';
   $('leadText').innerHTML = state.solved ? 'Case closed. Nice work, detective.' : 'Review your notebook, then make your accusation.';
   setStatus(''); updateHUD();
+  $('zoom').style.display = 'none';
 }
 
 /* ======================================================================

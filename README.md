@@ -6,7 +6,7 @@ A walk-around detective game for your phone. Your phone becomes a **detective's 
 
 ## How it works
 
-1. **Choose where to play.** Snap 2–5 still photos of areas you're happy to search (a TV wall, a counter, the couch). Each still is studied carefully: the full photo plus four zoomed-in sections, keeping only objects confirmed more than once. Only objects the camera recognizes reliably are used (TV, laptop, cup, bottle, plant, clock, couch, chair, bed…).
+1. **Choose where to play.** Pick a lens (.5× ultra-wide, 1×, telephoto or digital 2×) and snap 2–5 still photos of areas you're happy to search (a TV wall, a counter, the couch). Each still is studied carefully: the full photo plus four zoomed-in sections, keeping only objects confirmed more than once. Only objects the camera recognizes reliably are used (TV, laptop, cup, bottle, plant, clock, couch, chair, bed…).
 2. **The evidence is hidden in secret.** The game picks which of your real items hide each prop, spread across different areas, and never shows you the list.
 3. **Hunt.** Leads are riddles. A warmer/colder *instinct meter* compares what your camera sees to the area where the evidence is hidden. When your lens lands on the right item, the prop materializes over it (a shattered window, a lipstick mug, an empty watch stand, a buried controller). Tap to examine, then do the real actions: match a red color, turn off the lights to read invisible ink, dig in a cushion.
 4. **Stuck?** Hints go from a riddle nudge, to the area photo, to naming the item.
