@@ -385,7 +385,7 @@ const CASE = {
     { id:'mug', icon:'☕', name:'The Midnight Mug', img:'props/mug.webp', aspect:640/760,
       classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.35 },
     { id:'stand', icon:'🕰️', name:'Grandpa\'s Watch Stand', img:'props/stand.webp', aspect:640/760,
-      classes:['potted plant','clock','vase','teddy bear','bottle','laptop','cup'], fit:'stand', scale:1.15 },
+      classes:['potted plant','clock','teddy bear','vase'], fit:'stand', scale:1.15 },
     { id:'seat', icon:'🎮', name:'Marcus\'s Seat', img:'props/controller.webp', aspect:900/600,
       classes:['couch','chair','bed','bench'], fit:'on', w:.55, y:.5 }
   ],
@@ -765,21 +765,24 @@ async function studyStill(still, areaIdx){
 
 // Secretly match props to real items, spreading them across different areas.
 function assign(dry){
-  const pool = candidates.slice().sort((a,b) => b.score - a.score), used = new Set(), areaUse = {}, cast = {};
+  const pool = candidates.slice().sort((a,b) => b.score - a.score), used = new Set(), areaUse = {}, cast = {}, chosen = [];
   const key = c => c.area + ':' + c.cls;
+  // the same couch photographed in two areas is still one couch
+  const sameThing = (a, b) => a.cls === b.cls && a.hist && b.hist && similarity(a.hist, b.hist) > .75;
+  const clash = c => chosen.some(x => sameThing(c, x) || (sameKind(c.cls, x.cls) && c.area === x.area));
   for(const p of CASE.props){
     let best = null, bestS = -1;
     pool.forEach(c => {
-      if(used.has(key(c))) return;
+      if(used.has(key(c)) || clash(c)) return;
       const rank = p.classes.indexOf(c.cls); if(rank < 0) return;
       const s = c.score - rank*.12 - (areaUse[c.area] || 0)*.25;      // prefer a fresh area each time
       if(s > bestS){ best = c; bestS = s; }
     });
     if(!best){                                                       // no ideal match: borrow any unused object
-      pool.forEach(c => { if(!used.has(key(c))){ const s = c.score - (areaUse[c.area] || 0)*.25; if(s > bestS){ best = c; bestS = s; } } });
+      pool.forEach(c => { if(!used.has(key(c)) && !clash(c)){ const s = c.score - (areaUse[c.area] || 0)*.25 - (chosen.some(x => sameKind(x.cls, c.cls)) ? .5 : 0); if(s > bestS){ best = c; bestS = s; } } });
     }
     if(!best) return null;
-    used.add(key(best)); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
+    used.add(key(best)); chosen.push(best); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
     cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat };
   }
   if(!dry){ state.cast = cast; }
@@ -893,8 +896,7 @@ function finishLock(pid){
   F.baseRef = placeRect(PROP[pid], F.lockBox);
   const b = F.baseRef, q = [[b[0], b[1]], [b[0]+b[2], b[1]], [b[0]+b[2], b[1]+b[3]], [b[0], b[1]+b[3]]].map(c => { const t = applyH(F.H, c[0], c[1]); return pToS(t[0], t[1]); });
   F.w0 = Math.max(40, Math.hypot(q[1][0]-q[0][0], q[1][1]-q[0][1])); F.h0 = Math.max(40, Math.hypot(q[3][0]-q[0][0], q[3][1]-q[0][1]));
-  F.on = true; F.pending = true; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames = 0; F.fail = 0;
-  track[pid].quad = null;
+  F.on = true; F.pending = true; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames = 0; F.fail = 0; F.nudge = null;
 }
 // lock from a detector box (straight-on): reference space = tracker image at this moment
 function lockFlow(pid, bboxVideo){
@@ -1038,6 +1040,8 @@ let HM = null, hKernel = null, hParams = null;
 function estimateHomo(from, to, mask){
   if(!HM){ HM = hModel(); hKernel = new jsfeat.motion_model.homography2d(); hParams = new jsfeat.ransac_params_t(4, 3, .5, .995); }
   if(!jsfeat.motion_estimator.ransac(hParams, hKernel, from, to, from.length, HM, mask, 500)) return null;
+  const fi = [], ti = []; for(let i = 0; i < from.length; i++) if(mask.data[i]){ fi.push(from[i]); ti.push(to[i]); }
+  if(fi.length >= 8) hKernel.run(fi, ti, HM, fi.length);      // refit on every agreeing point: much steadier
   return Array.from(HM.data.slice(0, 9));
 }
 function sane(F, H){                                         // reject wild warps (flips, collapses, explosions)
@@ -1106,11 +1110,14 @@ function trackFrame(){
       const c0 = applyH(F.H, F.lockBox[0] + F.lockBox[2]/2, F.lockBox[1] + F.lockBox[3]/2);
       const c1 = applyH(H, F.lockBox[0] + F.lockBox[2]/2, F.lockBox[1] + F.lockBox[3]/2);
       learnGyro(pToS(c1[0], c1[1]), pToS(c0[0], c0[1]));
-      F.H = H;
+      { const [bx, by, bw, bh] = F.lockBox; let mv = 0;
+        for(const c of [[bx, by], [bx+bw, by], [bx+bw, by+bh], [bx, by+bh]]){ const a = applyH(F.H, c[0], c[1]), b = applyH(H, c[0], c[1]); mv = Math.max(mv, Math.hypot(a[0]-b[0], a[1]-b[1])); }
+        if(mv > .35) F.H = H; }                              // ignore tiny sub-pixel shimmer
       let n = 0;                                             // keep only the points that agree
       for(let j = 0; j < idx.length; j++) if(keep[j]){ const i = idx[j];
         F.ref[n*2] = F.ref[i*2]; F.ref[n*2+1] = F.ref[i*2+1]; F.prev[n*2] = F.cur[i*2]; F.prev[n*2+1] = F.cur[i*2+1]; n++; }
       F.n = n; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames++;
+      nudgeStep(F);
       if(n < 10) return loseFlow(p.id);
       if(n < 50 && F.frames % 8 === 0) refill(F, currPyr);
     });
@@ -1183,13 +1190,16 @@ const KIND = [['tv','laptop'], ['cup','wine glass','bottle','vase','bowl'], ['co
 function sameKind(a, b){ return a === b || KIND.some(g => g.includes(a) && g.includes(b)); }
 function bestSim(cast, h){ let s = cast.hist ? similarity(h, cast.hist) : 1; (cast.views || []).forEach(v => s = Math.max(s, similarity(h, v))); return s; }
 function mulH(A, B){ const r = []; for(let i = 0; i < 3; i++) for(let j = 0; j < 3; j++) r.push(A[i*3]*B[j] + A[i*3+1]*B[3+j] + A[i*3+2]*B[6+j]); return r; }
-// Pull the tracked shape part-way towards where the detector sees the item, then re-anchor the points.
+// Pull the tracked shape towards where the detector sees the item. Spread over ~15 frames so it never jumps.
 function nudgeFlow(pid, det){
-  const F = flow[pid], k = video.videoWidth / TW, fb = flowBoxVideo(pid), a = .6;
-  const sx = 1 + (det[2]/fb[2] - 1)*a, sy = 1 + (det[3]/fb[3] - 1)*a;
-  const fcx = (fb[0] + fb[2]/2)/k, fcy = (fb[1] + fb[3]/2)/k, dcx = (det[0] + det[2]/2)/k, dcy = (det[1] + det[3]/2)/k;
-  const tx = fcx + (dcx - fcx)*a, ty = fcy + (dcy - fcy)*a;
-  F.H = mulH([sx, 0, tx - sx*fcx, 0, sy, ty - sy*fcy, 0, 0, 1], F.H);
+  const F = flow[pid], k = video.videoWidth / TW, fb = flowBoxVideo(pid), a = .5;
+  F.nudge = { sx: Math.pow(1 + (det[2]/fb[2] - 1)*a, 1/15), sy: Math.pow(1 + (det[3]/fb[3] - 1)*a, 1/15),
+              dx: ((det[0] + det[2]/2) - (fb[0] + fb[2]/2))/k*a/15, dy: ((det[1] + det[3]/2) - (fb[1] + fb[3]/2))/k*a/15, left: 15 };
+}
+function nudgeStep(F){
+  const N = F.nudge; if(!N || N.left <= 0) return; N.left--;
+  const [bx, by, bw, bh] = F.lockBox, c = applyH(F.H, bx + bw/2, by + bh/2);
+  F.H = mulH([N.sx, 0, c[0] - N.sx*c[0] + N.dx, 0, N.sy, c[1] - N.sy*c[1] + N.dy, 0, 0, 1], F.H);
   const Hi = invH(F.H);
   for(let i = 0; i < F.n; i++){ const r = applyH(Hi, F.prev[i*2], F.prev[i*2+1]); F.ref[i*2] = r[0]; F.ref[i*2+1] = r[1]; }
 }
@@ -1203,7 +1213,8 @@ async function tickLens(){
   const st = curStep(), target = st.type === 'find' ? st.prop : null;
   if(practice) return practiceLens(target);
   if(!model || video.readyState < 2) return;
-  const watching = CASE.props.filter(p => p.id === target || state.revealed.includes(p.id));
+  const focus = target || (st.clue ? CASE.clues[st.clue].prop : null);
+  const watching = CASE.props.filter(p => p.id === focus);
   const steady = watching.length && watching.every(p => !flow[p.id].on || Date.now() - flow[p.id].lastOk < 300) && watching.some(p => flow[p.id].on);
   // 1) feature matching: finds the exact item from any angle (needs some texture on it)
   const lostOnes = watching.filter(p => !flow[p.id].on && state.cast[p.id].feat);
@@ -1240,7 +1251,7 @@ async function tickLens(){
       const r = vToS(best.bbox); tr.t = [r.x, r.y, r.w, r.h]; if(!tr.c) tr.c = tr.t.slice();
       if(hasFlow()){
         if(!F.on || best.ov < .3) lockFlow(p.id, best.bbox);                      // start tracking (or it jumped)
-        else if(best.ov < .88 && (best.sim >= .42 || best.cont)) nudgeFlow(p.id, best.bbox);   // fix slow drift, keep perspective
+        else if(best.ov < .72 && (best.sim >= .42 || best.cont) && !(F.nudge && F.nudge.left > 0)) nudgeFlow(p.id, best.bbox);   // fix slow drift, keep perspective
       }
       // learn this angle so the item is easier to recognise from here next time
       if(cast.hist && best.sim < .8){
@@ -1282,12 +1293,23 @@ function placeRect(p, r){
   if(pw > w*p.scale*1.4){ pw = w*p.scale*1.4; ph = pw / p.aspect; }
   return [x + w/2 - pw/2, y + h - ph*.93, pw, ph];
 }
+// One-Euro filter: heavy smoothing when still, little lag when moving fast
+function Euro(x){ this.x = x; this.dx = 0; }
+Euro.prototype.f = function(x, dt){
+  const a = (cut) => 1 / (1 + 1/(2*Math.PI*cut*dt));
+  this.dx += a(1) * ((x - this.x)/dt - this.dx);
+  const cut = 1.0 + .008*Math.abs(this.dx);
+  this.x += a(cut) * (x - this.x); return this.x;
+};
+let lastFrameT = 0, frameDt = 1/60;
 function render(){
+  const pnow = performance.now(); frameDt = lastFrameT ? Math.min(.1, Math.max(.005, (pnow - lastFrameT)/1000)) : 1/60; lastFrameT = pnow;
   trackFrame();
   const now = Date.now(), st = phase === 'case' ? curStep() : null;
   CASE.props.forEach(p => {
     const tr = track[p.id], F = flow[p.id], el = $('prop-' + p.id);
-    const allowed = st && (st.type === 'find' || st.type === 'red') && (state.revealed.includes(p.id) || (st.type === 'find' && st.prop === p.id));
+    const focus = st ? (st.type === 'find' ? st.prop : st.clue ? CASE.clues[st.clue].prop : null) : null;
+    const allowed = st && (st.type === 'find' || st.type === 'red') && p.id === focus;   // one clue on screen at a time
     const visible = allowed && seen(p.id);
     if(visible && !el.classList.contains('on')){
       el.classList.remove('reveal'); void el.offsetWidth; el.classList.add('reveal');
@@ -1304,8 +1326,10 @@ function render(){
     }
     if(!q) return;
     // light smoothing against jitter
-    if(!tr.quad || tr.qw !== w0) tr.quad = q.map(c => c.slice());
-    else tr.quad = tr.quad.map((c, i) => [c[0] + (q[i][0] - c[0])*.55, c[1] + (q[i][1] - c[1])*.55]);
+    const jump = tr.quad ? Math.max(...q.map((c, i) => Math.hypot(c[0] - tr.quad[i][0], c[1] - tr.quad[i][1]))) : 1e9;
+    const hidden = !el.classList.contains('on');
+    if(!tr.euro || (jump > .35*Math.hypot(innerWidth, innerHeight)) || (hidden && jump > 40)){ tr.quad = q.map(c => c.slice()); tr.euro = q.flat().map(v => new Euro(v)); }   // glide on re-finds; snap only on real jumps
+    else{ const flat = q.flat().map((v, i) => tr.euro[i].f(v, frameDt)); tr.quad = [0, 1, 2, 3].map(i => [flat[i*2], flat[i*2+1]]); }
     tr.qw = w0;
     el.style.width = w0 + 'px'; el.style.height = h0 + 'px'; el.style.transformOrigin = '0 0';
     el.style.transform = quadMatrix(w0, h0, tr.quad);
