@@ -12,6 +12,10 @@ A walk-around detective game for your phone. Your phone becomes a **detective's 
 4. **Stuck?** Hints go from a riddle nudge, to the area photo, to naming the item.
 5. **Reveal.** After the accusation, a corkboard shows each of your real items next to what it was hiding.
 
+## Tracking as you move
+
+Once the lens finds an item, it locks on with optical-flow tracking ([jsfeat](https://github.com/inspirit/jsfeat), MIT, vendored in `lib/`): dozens of small details on the item are followed every frame, so the prop stays glued to it as you walk around. Flat props (the window on a TV) are warped with full perspective. The object detector only re-checks about once a second, gently correcting drift. Each new angle's fingerprint is remembered, so the item is easier to recognise from the side next time, and the phone's gyroscope keeps the prop moving during quick swings.
+
 ## Playing
 
 Open the GitHub Pages site on your phone and allow camera access (HTTPS only). The lens model (TensorFlow.js COCO-SSD) downloads on first load. Nothing is uploaded. Progress and photos stay on the device. No camera? Use **practice mode**.
