@@ -600,7 +600,7 @@ async function useLens(i, quiet){
   }catch(e){ if(!quiet) toast('That lens isn\'t available'); return; }
   lensIdx = i; dz = L.zoom;
   video.style.transform = dz > 1 ? `scale(${dz})` : '';
-  CASE.props.forEach(p => { track[p.id].hits = 0; flow[p.id].on = false; flow[p.id].base = null; }); tReady = false;
+  CASE.props.forEach(p => { track[p.id].hits = 0; flow[p.id].on = false; flow[p.id].baseRef = null; }); tReady = false;
   try{ localStorage.setItem('aod-lens', L.label); }catch(e){}
   drawZoom();
 }
@@ -757,8 +757,9 @@ async function studyStill(still, areaIdx){
   return keep.map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
     const vb = [x, y, Math.min(W-x, b[2]+2*px), Math.min(H-y, b[3]+2*py)];
+    let feat = null; try{ feat = itemFeatures(still, b); }catch(e){ console.log(e); }
     return { area:areaIdx, cls:g.cls, label:LABEL[g.cls], score:g.best * Math.min(1.2, .8 + .1*g.votes),
-             img: crop(still, vb, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, b) };
+             img: crop(still, vb, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, b), feat };
   });
 }
 
@@ -779,7 +780,7 @@ function assign(dry){
     }
     if(!best) return null;
     used.add(key(best)); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
-    cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area };
+    cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat };
   }
   if(!dry){ state.cast = cast; }
   return cast;
@@ -867,31 +868,155 @@ function refill(F, pyr){
 }
 function applyH(H, x, y){ const w = H[6]*x + H[7]*y + H[8]; return [(H[0]*x + H[1]*y + H[2])/w, (H[3]*x + H[4]*y + H[5])/w]; }
 
+function seedPoints(F, inside, gridQuad){
+  jsfeat.yape06.laplacian_threshold = 18; jsfeat.yape06.min_eigen_value_threshold = 12;
+  const cnt = jsfeat.yape06.detect(snapPyr.data[0], corners, 5), pick = [];
+  for(let i = 0; i < cnt; i++){ const c = corners[i]; if(inside(c.x, c.y)) pick.push(c); }
+  pick.sort((a, b) => b.score - a.score);
+  const Hi = invH(F.H), taken = new Set(); let n = 0;
+  for(const c of pick){                                     // spread points out: one per 6px cell
+    const key = ((c.x/6)|0) + ':' + ((c.y/6)|0); if(taken.has(key)) continue; taken.add(key);
+    const r = applyH(Hi, c.x, c.y);
+    F.ref[n*2] = r[0]; F.ref[n*2+1] = r[1]; F.prev[n*2] = c.x; F.prev[n*2+1] = c.y; if(++n >= MAXP) break;
+  }
+  if(n < 16){                                                // plain surface: fall back to a grid of points
+    const [bx, by, bw, bh] = F.lockBox;
+    for(let gy = 0; gy < 6 && n < MAXP; gy++) for(let gx = 0; gx < 8 && n < MAXP; gx++){
+      const rx = bx + bw*(.08 + .84*(gx+.5)/8), ry = by + bh*(.08 + .84*(gy+.5)/6), c = applyH(F.H, rx, ry);
+      F.ref[n*2] = rx; F.ref[n*2+1] = ry; F.prev[n*2] = c[0]; F.prev[n*2+1] = c[1]; n++;
+    }
+  }
+  F.n = n;
+}
+function finishLock(pid){
+  const F = flow[pid];
+  F.baseRef = placeRect(PROP[pid], F.lockBox);
+  const b = F.baseRef, q = [[b[0], b[1]], [b[0]+b[2], b[1]], [b[0]+b[2], b[1]+b[3]], [b[0], b[1]+b[3]]].map(c => { const t = applyH(F.H, c[0], c[1]); return pToS(t[0], t[1]); });
+  F.w0 = Math.max(40, Math.hypot(q[1][0]-q[0][0], q[1][1]-q[0][1])); F.h0 = Math.max(40, Math.hypot(q[3][0]-q[0][0], q[3][1]-q[0][1]));
+  F.on = true; F.pending = true; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames = 0; F.fail = 0;
+  track[pid].quad = null;
+}
+// lock from a detector box (straight-on): reference space = tracker image at this moment
 function lockFlow(pid, bboxVideo){
   if(!trackerInit() || !snapReady) return;
   const F = flow[pid], k = video.videoWidth / TW;
   const bx = bboxVideo[0]/k, by = bboxVideo[1]/k, bw = bboxVideo[2]/k, bh = bboxVideo[3]/k;
-  const x0 = bx + bw*.08, y0 = by + bh*.08, x1 = bx + bw*.92, y1 = by + bh*.92;
-  jsfeat.yape06.laplacian_threshold = 18; jsfeat.yape06.min_eigen_value_threshold = 12;
-  const cnt = jsfeat.yape06.detect(snapPyr.data[0], corners, 5);
-  const pick = [];
-  for(let i = 0; i < cnt; i++){ const c = corners[i]; if(c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1) pick.push(c); }
-  pick.sort((a, b) => b.score - a.score);
-  const taken = new Set(); let n = 0;
-  for(const c of pick){                                     // spread points out: one per 6px cell
-    const key = ((c.x/6)|0) + ':' + ((c.y/6)|0); if(taken.has(key)) continue; taken.add(key);
-    F.ref[n*2] = F.prev[n*2] = c.x; F.ref[n*2+1] = F.prev[n*2+1] = c.y; if(++n >= MAXP) break;
+  F.H = [1,0,0,0,1,0,0,0,1]; F.lockBox = [bx, by, bw, bh]; F.viaOrb = false;
+  seedPoints(F, (x, y) => x > bx + bw*.08 && x < bx + bw*.92 && y > by + bh*.08 && y < by + bh*.92);
+  finishLock(pid);
+}
+// lock from a perspective quad found by feature matching: reference space = the item seen straight-on
+function lockFlowQuad(pid, q, cw, ch){
+  if(!trackerInit() || !snapReady) return;
+  const F = flow[pid];
+  let area = 0; for(let i = 0; i < 4; i++){ const a = q[i], b = q[(i+1)%4]; area += a[0]*b[1] - b[0]*a[1]; }
+  const s = Math.sqrt(Math.abs(area)/2 / (cw*ch)), rw = cw*s, rh = ch*s;
+  F.H = rectToQuadH(rw, rh, q); F.lockBox = [0, 0, rw, rh];
+  const shrunk = [[.08,.08],[.92,.08],[.92,.92],[.08,.92]].map(([u, v]) => applyH(F.H, u*rw, v*rh));
+  seedPoints(F, (x, y) => insideQuad(shrunk, x, y));
+  finishLock(pid);
+}
+function rectToQuadH(w, h, q){
+  const [x0, y0] = q[0], [x1, y1] = q[1], [x2, y2] = q[2], [x3, y3] = q[3];
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const det = dx1*dy2 - dx2*dy1 || 1e-9;
+  const g = (dx3*dy2 - dx2*dy3) / det, hh = (dx1*dy3 - dx3*dy1) / det;
+  const a = x1 - x0 + g*x1, b = x3 - x0 + hh*x3, c = x0, d = y1 - y0 + g*y1, e = y3 - y0 + hh*y3, f = y0;
+  return [a/w, b/h, c, d/w, e/h, f, g/w, hh/h, 1];
+}
+
+/* ----------------------------------------------------------------------
+   FEATURE MATCHING (ORB): recognise the exact item from any angle by its
+   own little details, saved from the area photo.
+   ---------------------------------------------------------------------- */
+const OW = 480; let kpBuf = null, lastOrb = 0, orbRot = 0;
+function icAngle(img, px, py){                               // orientation of a point (intensity centroid)
+  const w = img.cols, d = img.data, r = 15; let m01 = 0, m10 = 0;
+  for(let v = -r; v <= r; v++){ const row = (py + v)*w, span = Math.floor(Math.sqrt(r*r - v*v));
+    for(let u = -span; u <= span; u++){ const val = d[row + px + u]; m10 += u*val; m01 += v*val; } }
+  return Math.atan2(m01, m10);
+}
+function grayFrom(src, sx, sy, sw, sh, outW){
+  const outH = Math.max(1, Math.round(outW*sh/sw)), c = document.createElement('canvas'); c.width = outW; c.height = outH;
+  const x = c.getContext('2d', { willReadFrequently:true }); x.drawImage(src, sx, sy, sw, sh, 0, 0, outW, outH);
+  const g = new jsfeat.matrix_t(outW, outH, jsfeat.U8_t | jsfeat.C1_t), b = new jsfeat.matrix_t(outW, outH, jsfeat.U8_t | jsfeat.C1_t);
+  jsfeat.imgproc.grayscale(x.getImageData(0, 0, outW, outH).data, outW, outH, g);
+  jsfeat.imgproc.gaussian_blur(g, b, 5, 0); return b;
+}
+function featuresOf(g, maxN){
+  if(!kpBuf || kpBuf.length < g.cols*g.rows){ kpBuf = []; for(let i = 0; i < g.cols*g.rows; i++) kpBuf.push(new jsfeat.keypoint_t(0, 0, 0, 0, -1)); }
+  jsfeat.yape06.laplacian_threshold = 16; jsfeat.yape06.min_eigen_value_threshold = 16;
+  const n = jsfeat.yape06.detect(g, kpBuf, 17), list = [];
+  for(let i = 0; i < n; i++) list.push(kpBuf[i]);
+  list.sort((a, b) => b.score - a.score);
+  const pts = list.slice(0, maxN).map(k => new jsfeat.keypoint_t(k.x, k.y, k.score, 0, icAngle(g, k.x, k.y)));
+  const desc = new jsfeat.matrix_t(32, Math.max(1, pts.length), jsfeat.U8_t | jsfeat.C1_t);
+  if(pts.length) jsfeat.orb.describe(g, pts, pts.length, desc);
+  return { pts, desc: desc.data.slice(0, pts.length*32) };
+}
+const toB64 = u8 => { let s = ''; for(let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
+const fromB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+// the item's details at three sizes, so it can be matched from near or far
+function itemFeatures(src, b){
+  if(!hasFlow()) return null;
+  const out = [], big = Math.max(b[2], b[3]);
+  for(const S of [110, 180, 280]){
+    if(S > big*1.6 && out.length) continue;                    // don't blow a small crop up too much
+    const ow = Math.round(b[2]*S/big), oh = Math.round(b[3]*S/big); if(ow < 60 || oh < 60) continue;
+    const g = grayFrom(src, b[0], b[1], b[2], b[3], ow), f = featuresOf(g, 130);
+    if(f.pts.length < 14) continue;
+    out.push({ w:g.cols, h:g.rows, p:f.pts.flatMap(k => [Math.round(k.x), Math.round(k.y)]), d:toB64(f.desc) });
   }
-  if(n < 16){                                                // plain surface: fall back to a grid of points
-    for(let gy = 0; gy < 6 && n < MAXP; gy++) for(let gx = 0; gx < 8 && n < MAXP; gx++){
-      const x = x0 + (x1-x0)*(gx+.5)/8, y = y0 + (y1-y0)*(gy+.5)/6;
-      F.ref[n*2] = F.prev[n*2] = x; F.ref[n*2+1] = F.prev[n*2+1] = y; n++;
+  return out.length ? out : null;
+}
+function popcnt(v){ v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
+let oModel = null, oKernel = null, oParams = null, oMask = null;
+// look for one item in the current frame; returns true when found (and locks the tracker)
+function orbFind(pid){
+  const cast = state.cast[pid]; if(!cast || !cast.feat || !trackerInit()) return false;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if(!detCan) detCan = document.createElement('canvas');
+  detCan.width = vw; detCan.height = vh; detCan.getContext('2d').drawImage(video, 0, 0);
+  grabGray(snapPyr, detCan); snapReady = true;
+  const g = grayFrom(detCan, 0, 0, vw, vh, OW), fr = featuresOf(g, 500);
+  if(fr.pts.length < 20) return false;
+  const B = new Uint32Array(fr.desc.buffer, fr.desc.byteOffset, fr.pts.length*8), nb = fr.pts.length;
+  if(!oModel){ oModel = new jsfeat.matrix_t(3, 3, jsfeat.F32_t | jsfeat.C1_t); oKernel = new jsfeat.motion_model.homography2d();
+    oParams = new jsfeat.ransac_params_t(4, 4, .6, .995); oMask = new jsfeat.matrix_t(400, 1, jsfeat.U8_t | jsfeat.C1_t); }
+  let best = null;
+  for(const s of cast.feat){
+    if(!s._A){ const u = fromB64(s.d); Object.defineProperty(s, '_A', { value:new Uint32Array(u.buffer, 0, u.length/4), enumerable:false }); }
+    const A = s._A, na = A.length/8, from = [], to = [];
+    for(let i = 0; i < na; i++){
+      let b1 = 999, b2 = 999, bj = -1;
+      for(let j = 0; j < nb; j++){
+        let d = 0; for(let k = 0; k < 8; k++){ d += popcnt(A[i*8+k] ^ B[j*8+k]); if(d >= b2) break; }
+        if(d < b1){ b2 = b1; b1 = d; bj = j; } else if(d < b2) b2 = d;
+      }
+      if(b1 < 70 && b1 < .8*b2){ from.push({ x:s.p[i*2], y:s.p[i*2+1] }); to.push({ x:fr.pts[bj].x, y:fr.pts[bj].y }); }
     }
+    if(from.length < 10) continue;
+    if(!jsfeat.motion_estimator.ransac(oParams, oKernel, from, to, from.length, oModel, oMask, 1000)) continue;
+    let inl = 0; for(let i = 0; i < from.length; i++) inl += oMask.data[i];
+    if(inl >= 13 && inl/from.length > .3 && (!best || inl > best.inl)) best = { inl, H:Array.from(oModel.data.slice(0, 9)), s };
   }
-  F.n = n; F.H = [1,0,0,0,1,0,0,0,1]; F.lockBox = [bx, by, bw, bh];
-  const r = vToS(bboxVideo); F.base = placeRect(PROP[pid], [r.x, r.y, r.w, r.h]);
-  F.on = true; F.pending = true; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames = 0;
-  track[pid].quad = null;
+  if(!best) return false;
+  const sc = TW / OW, s = best.s;
+  const q = [[0, 0], [s.w, 0], [s.w, s.h], [0, s.h]].map(c => { const t = applyH(best.H, c[0], c[1]); return [t[0]*sc, t[1]*sc]; });
+  // sanity: convex, sensible size and perspective
+  let area = 0; for(let i = 0; i < 4; i++){ const a = q[i], b = q[(i+1)%4]; area += a[0]*b[1] - b[0]*a[1]; }
+  if(area <= 0 || area/2 < TW*TH*.004 || area/2 > TW*TH*.9) return false;
+  for(let i = 0; i < 4; i++){ const a = q[i], b = q[(i+1)%4], c = q[(i+2)%4]; if((b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]) <= 0) return false; }
+  const L = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1]), e = [L(q[0],q[1]), L(q[1],q[2]), L(q[2],q[3]), L(q[3],q[0])];
+  if(e[0]/e[2] > 3 || e[2]/e[0] > 3 || e[1]/e[3] > 3 || e[3]/e[1] > 3) return false;
+  const k = vw / TW, xs = q.map(c => c[0]*k), ys = q.map(c => c[1]*k);
+  const vb = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+  if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3) return false;      // colours must roughly agree too
+  lockFlowQuad(pid, q, s.w, s.h); flow[pid].viaOrb = true;
+  const tr = track[pid];
+  const r = vToS(vb); tr.t = [r.x, r.y, r.w, r.h]; tr.c = tr.t.slice();
+  tr.hits = Math.max(tr.hits, 3); tr.last = Date.now(); tr.near = 1; tr.luma = lumaIn(vb);
+  return true;
 }
 
 // keep the last perspective shape but move/scale it like the simple estimate says
@@ -996,9 +1121,9 @@ function loseFlow(pid){ const F = flow[pid]; if(F.on){ F.on = false; F.lostAt = 
 
 // quad (4 screen corners) of the prop as the tracker currently sees it
 function flowQuad(pid){
-  const F = flow[pid], b = F.base;
+  const F = flow[pid], b = F.baseRef;
   return [[b[0], b[1]], [b[0]+b[2], b[1]], [b[0]+b[2], b[1]+b[3]], [b[0], b[1]+b[3]]].map(([X, Y]) => {
-    const p = sToP(X, Y), q = applyH(F.H, p[0], p[1]), s = pToS(q[0], q[1]);
+    const q = applyH(F.H, X, Y), s = pToS(q[0], q[1]);
     return [s[0] + F.coast[0], s[1] + F.coast[1]];
   });
 }
@@ -1047,12 +1172,15 @@ function coastStep(wb, wg){
   const A = [0, 1].map(i => [0, 1].map(j => gyro.Sdw[i][0]*inv[0][j] + gyro.Sdw[i][1]*inv[1][j]));
   const dx = A[0][0]*wb + A[0][1]*wg, dy = A[1][0]*wb + A[1][1]*wg, now = Date.now();
   CASE.props.forEach(p => { const F = flow[p.id];
-    if(!F.on && F.base && F.lostAt && now - F.lostAt < 700){ F.coast[0] += dx; F.coast[1] += dy; } });
+    if(!F.on && F.baseRef && F.lostAt && now - F.lostAt < 700){ F.coast[0] += dx; F.coast[1] += dy; } });
 }
 
 /* ----------------------------------------------------------------------
    DETECTION (about once a second while tracking) + learning new angles
    ---------------------------------------------------------------------- */
+// the detector often flips between similar labels at an angle (a monitor seen from the side becomes a "laptop")
+const KIND = [['tv','laptop'], ['cup','wine glass','bottle','vase','bowl'], ['couch','chair','bench','bed'], ['potted plant','vase'], ['clock']];
+function sameKind(a, b){ return a === b || KIND.some(g => g.includes(a) && g.includes(b)); }
 function bestSim(cast, h){ let s = cast.hist ? similarity(h, cast.hist) : 1; (cast.views || []).forEach(v => s = Math.max(s, similarity(h, v))); return s; }
 function mulH(A, B){ const r = []; for(let i = 0; i < 3; i++) for(let j = 0; j < 3; j++) r.push(A[i*3]*B[j] + A[i*3+1]*B[3+j] + A[i*3+2]*B[6+j]); return r; }
 // Pull the tracked shape part-way towards where the detector sees the item, then re-anchor the points.
@@ -1077,6 +1205,13 @@ async function tickLens(){
   if(!model || video.readyState < 2) return;
   const watching = CASE.props.filter(p => p.id === target || state.revealed.includes(p.id));
   const steady = watching.length && watching.every(p => !flow[p.id].on || Date.now() - flow[p.id].lastOk < 300) && watching.some(p => flow[p.id].on);
+  // 1) feature matching: finds the exact item from any angle (needs some texture on it)
+  const lostOnes = watching.filter(p => !flow[p.id].on && state.cast[p.id].feat);
+  if(hasFlow() && lostOnes.length && Date.now() - lastOrb > 280){
+    lastOrb = Date.now();
+    const p = lostOnes[orbRot++ % lostOnes.length];
+    try{ if(orbFind(p.id)){ lastDetect = Date.now(); return; } }catch(e){ console.log(e); }
+  }
   if(steady && Date.now() - lastDetect < 1000) return;      // tracker has it; re-check about once a second
   lastDetect = Date.now();
   let src = video;
@@ -1086,25 +1221,26 @@ async function tickLens(){
     detCan.getContext('2d').drawImage(video, 0, 0);
     grabGray(snapPyr, detCan); snapReady = true; src = detCan;
   }
-  const preds = await model.detect(src, 15, .45);
+  const preds = await model.detect(src, 15, .35);
   const relaxed = elapsed() > 45000;
   watching.forEach(p => {
     const cast = state.cast[p.id], tr = track[p.id], F = flow[p.id];
     const fb = F.on ? flowBoxVideo(p.id) : null;
     let best = null, bestS = -1; tr.near = 0;
     preds.forEach(pr => {
-      if(pr.class !== cast.cls) return;
+      if(!sameKind(pr.class, cast.cls)) return;
       const h = fingerprint(src, pr.bbox), sim = bestSim(cast, h);
       tr.near = Math.max(tr.near, sim);
       const ov = fb ? iou(fb, pr.bbox) : 0, cont = ov > .3;   // same spot the tracker is following
-      if((sim >= .45 || relaxed || (cont && sim >= .25)) && sim + pr.score*.3 + (cont ? .3 : 0) > bestS){ best = pr; bestS = sim + pr.score*.3 + (cont ? .3 : 0); best.h = h; best.sim = sim; best.cont = cont; best.ov = ov; }
+      const thr = heat > .45 ? .32 : .42;             // looser when you're already in the right area
+      if((sim >= thr || relaxed || (cont && sim >= .25)) && sim + pr.score*.3 + (cont ? .3 : 0) > bestS){ best = pr; bestS = sim + pr.score*.3 + (cont ? .3 : 0); best.h = h; best.sim = sim; best.cont = cont; best.ov = ov; }
     });
     if(best){
       tr.hits = Math.min(8, tr.hits + 1); tr.last = Date.now(); tr.luma = tr.luma*.6 + lumaIn(best.bbox)*.4;
       const r = vToS(best.bbox); tr.t = [r.x, r.y, r.w, r.h]; if(!tr.c) tr.c = tr.t.slice();
       if(hasFlow()){
         if(!F.on || best.ov < .3) lockFlow(p.id, best.bbox);                      // start tracking (or it jumped)
-        else if(best.ov < .88 && (best.sim >= .45 || best.cont)) nudgeFlow(p.id, best.bbox);   // fix slow drift, keep perspective
+        else if(best.ov < .88 && (best.sim >= .42 || best.cont)) nudgeFlow(p.id, best.bbox);   // fix slow drift, keep perspective
       }
       // learn this angle so the item is easier to recognise from here next time
       if(cast.hist && best.sim < .8){
@@ -1125,8 +1261,8 @@ async function tickLens(){
 function seen(pid){
   const tr = track[pid], F = flow[pid], now = Date.now();
   if(practice) return tr.c && tr.hits >= 1 && now - tr.last < 900;
-  if(F.on && now - F.lastOk < 400) return tr.hits >= 2;
-  if(F.base && F.lostAt && now - F.lostAt < 700 && tr.hits >= 2) return true;   // coasting on the gyro
+  if(F.on && now - F.lastOk < 400) return tr.hits >= 2 && (!F.viaOrb || F.frames >= 6);   // feature finds confirm for a few frames first
+  if(F.baseRef && F.lostAt && now - F.lostAt < 700 && tr.hits >= 2) return true;   // coasting on the gyro
   return tr.hits >= 3 && now - tr.last < 900;
 }
 function practiceLens(target){
@@ -1160,7 +1296,7 @@ function render(){
     el.classList.toggle('on', !!visible);
     // target quad: from the optical-flow tracker when it has the item, otherwise from the detector box
     let q = null, w0, h0;
-    if(F.base && (F.on || (F.lostAt && now - F.lostAt < 700))){ q = flowQuad(p.id); w0 = F.base[2]; h0 = F.base[3]; }
+    if(F.baseRef && (F.on || (F.lostAt && now - F.lostAt < 700))){ q = flowQuad(p.id); w0 = F.w0; h0 = F.h0; }
     else if(tr.t){
       for(let i = 0; i < 4; i++) tr.c[i] += (tr.t[i] - tr.c[i]) * .28;
       const [x, y, w, h] = placeRect(p, tr.c); w0 = w; h0 = h;
