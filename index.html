@@ -497,7 +497,6 @@ async function begin(isPractice){
   practice = isPractice;
   $('intro').classList.remove('on'); $('game').classList.add('on');
   if(practice){ $('loading').style.display = 'none'; $('practiceBg').style.display = 'block'; return enterPhase(); }
-  startMotion();                     // ask for motion access now, while we still have the tap
   $('loadMsg').textContent = 'Asking for your camera…';
   try{
     await openCamera(null);
@@ -757,7 +756,7 @@ async function studyStill(still, areaIdx){
   return keep.map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
     const vb = [x, y, Math.min(W-x, b[2]+2*px), Math.min(H-y, b[3]+2*py)];
-    let feat = null; try{ feat = itemFeatures(still, b); }catch(e){ console.log(e); }
+    let feat = null; try{ feat = itemFeatures(still, b, g.cls); }catch(e){ console.log(e); }
     return { area:areaIdx, cls:g.cls, label:LABEL[g.cls], score:g.best * Math.min(1.2, .8 + .1*g.votes),
              img: crop(still, vb, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, b), feat };
   });
@@ -826,8 +825,8 @@ function trackerInit(){
   if(prevPyr && th === TH) return true;
   TH = th; tCan = document.createElement('canvas'); tCan.width = TW; tCan.height = TH;
   tCtx = tCan.getContext('2d', { willReadFrequently:true });
-  prevPyr = new jsfeat.pyramid_t(3); currPyr = new jsfeat.pyramid_t(3);
-  snapPyr = new jsfeat.pyramid_t(3);
+  prevPyr = new jsfeat.pyramid_t(4); currPyr = new jsfeat.pyramid_t(4);
+  snapPyr = new jsfeat.pyramid_t(4);
   prevPyr.allocate(TW, TH, jsfeat.U8_t | jsfeat.C1_t); currPyr.allocate(TW, TH, jsfeat.U8_t | jsfeat.C1_t); snapPyr.allocate(TW, TH, jsfeat.U8_t | jsfeat.C1_t);
   corners = []; for(let i = 0; i < TW*TH; i++) corners.push(new jsfeat.keypoint_t(0, 0, 0, 0));
   tReady = false; CASE.props.forEach(p => flow[p.id].on = false);
@@ -891,6 +890,8 @@ function seedPoints(F, inside, gridQuad){
   }
   F.n = n;
 }
+// flat things (a TV) can use points right up to their edges; rounded things only their middle, away from the background
+function seedMargin(pid){ return PROP[pid].fit === 'fill' ? .08 : .22; }
 function finishLock(pid){
   const F = flow[pid];
   F.baseRef = placeRect(PROP[pid], F.lockBox);
@@ -904,7 +905,8 @@ function lockFlow(pid, bboxVideo){
   const F = flow[pid], k = video.videoWidth / TW;
   const bx = bboxVideo[0]/k, by = bboxVideo[1]/k, bw = bboxVideo[2]/k, bh = bboxVideo[3]/k;
   F.H = [1,0,0,0,1,0,0,0,1]; F.lockBox = [bx, by, bw, bh]; F.viaOrb = false;
-  seedPoints(F, (x, y) => x > bx + bw*.08 && x < bx + bw*.92 && y > by + bh*.08 && y < by + bh*.92);
+  const m = seedMargin(pid);
+  seedPoints(F, (x, y) => x > bx + bw*m && x < bx + bw*(1-m) && y > by + bh*m && y < by + bh*(1-m));
   finishLock(pid);
 }
 // lock from a perspective quad found by feature matching: reference space = the item seen straight-on
@@ -914,7 +916,7 @@ function lockFlowQuad(pid, q, cw, ch){
   let area = 0; for(let i = 0; i < 4; i++){ const a = q[i], b = q[(i+1)%4]; area += a[0]*b[1] - b[0]*a[1]; }
   const s = Math.sqrt(Math.abs(area)/2 / (cw*ch)), rw = cw*s, rh = ch*s;
   F.H = rectToQuadH(rw, rh, q); F.lockBox = [0, 0, rw, rh];
-  const shrunk = [[.08,.08],[.92,.08],[.92,.92],[.08,.92]].map(([u, v]) => applyH(F.H, u*rw, v*rh));
+  const m = seedMargin(pid), shrunk = [[m,m],[1-m,m],[1-m,1-m],[m,1-m]].map(([u, v]) => applyH(F.H, u*rw, v*rh));
   seedPoints(F, (x, y) => insideQuad(shrunk, x, y));
   finishLock(pid);
 }
@@ -959,22 +961,24 @@ function featuresOf(g, maxN){
 const toB64 = u8 => { let s = ''; for(let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
 const fromB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 // the item's details at three sizes, so it can be matched from near or far
-function itemFeatures(src, b){
+function itemFeatures(src, bb, cls){
   if(!hasFlow()) return null;
+  const inset = ['tv','laptop','refrigerator'].includes(cls) ? 0 : .18;
+  const b = [bb[0] + bb[2]*inset, bb[1] + bb[3]*inset, bb[2]*(1-2*inset), bb[3]*(1-2*inset)];
   const out = [], big = Math.max(b[2], b[3]);
   for(const S of [110, 180, 280]){
     if(S > big*1.6 && out.length) continue;                    // don't blow a small crop up too much
     const ow = Math.round(b[2]*S/big), oh = Math.round(b[3]*S/big); if(ow < 60 || oh < 60) continue;
     const g = grayFrom(src, b[0], b[1], b[2], b[3], ow), f = featuresOf(g, 130);
     if(f.pts.length < 14) continue;
-    out.push({ w:g.cols, h:g.rows, p:f.pts.flatMap(k => [Math.round(k.x), Math.round(k.y)]), d:toB64(f.desc) });
+    out.push({ w:g.cols, h:g.rows, inset, p:f.pts.flatMap(k => [Math.round(k.x), Math.round(k.y)]), d:toB64(f.desc) });
   }
   return out.length ? out : null;
 }
 function popcnt(v){ v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
 let oModel = null, oKernel = null, oParams = null, oMask = null;
 // look for one item in the current frame; returns true when found (and locks the tracker)
-function orbFind(pid){
+function orbFind(pid, checkOnly){
   const cast = state.cast[pid]; if(!cast || !cast.feat || !trackerInit()) return false;
   const vw = video.videoWidth, vh = video.videoHeight;
   if(!detCan) detCan = document.createElement('canvas');
@@ -1004,7 +1008,8 @@ function orbFind(pid){
   }
   if(!best) return false;
   const sc = TW / OW, s = best.s;
-  const q = [[0, 0], [s.w, 0], [s.w, s.h], [0, s.h]].map(c => { const t = applyH(best.H, c[0], c[1]); return [t[0]*sc, t[1]*sc]; });
+  const ins = s.inset || 0, ex = s.w*ins/(1-2*ins), ey = s.h*ins/(1-2*ins);          // grow back from the middle to the whole object
+  const q = [[-ex, -ey], [s.w+ex, -ey], [s.w+ex, s.h+ey], [-ex, s.h+ey]].map(c => { const t = applyH(best.H, c[0], c[1]); return [t[0]*sc, t[1]*sc]; });
   // sanity: convex, sensible size and perspective
   let area = 0; for(let i = 0; i < 4; i++){ const a = q[i], b = q[(i+1)%4]; area += a[0]*b[1] - b[0]*a[1]; }
   if(area <= 0 || area/2 < TW*TH*.004 || area/2 > TW*TH*.9) return false;
@@ -1014,7 +1019,8 @@ function orbFind(pid){
   const k = vw / TW, xs = q.map(c => c[0]*k), ys = q.map(c => c[1]*k);
   const vb = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
   if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3) return false;      // colours must roughly agree too
-  lockFlowQuad(pid, q, s.w, s.h); flow[pid].viaOrb = true;
+  if(checkOnly) return { q, cw: s.w + 2*ex, ch: s.h + 2*ey };
+  lockFlowQuad(pid, q, s.w + 2*ex, s.h + 2*ey); flow[pid].viaOrb = true;
   const tr = track[pid];
   const r = vToS(vb); tr.t = [r.x, r.y, r.w, r.h]; tr.c = tr.t.slice();
   tr.hits = Math.max(tr.hits, 3); tr.last = Date.now(); tr.near = 1; tr.luma = lumaIn(vb);
@@ -1077,7 +1083,7 @@ function trackFrame(){
     CASE.props.forEach(p => {
       const F = flow[p.id]; if(!F.on || !F.n) return;
       if(!F.pending && !tReady) return;
-      jsfeat.optical_flow_lk.track(F.pending ? snapPyr : prevPyr, currPyr, F.prev, F.cur, F.n, 17, 25, F.status, .01, .0008);
+      jsfeat.optical_flow_lk.track(F.pending ? snapPyr : prevPyr, currPyr, F.prev, F.cur, F.n, 21, 30, F.status, .01, .0008);
       F.pending = false;
       const from = [], to = [], idx = [];
       for(let i = 0; i < F.n; i++){
@@ -1085,19 +1091,22 @@ function trackFrame(){
         if(F.status[i] === 1 && x > 1 && y > 1 && x < TW-1 && y < TH-1){ from.push({ x:F.ref[i*2], y:F.ref[i*2+1] }); to.push({ x, y }); idx.push(i); }
       }
       if(from.length < 8) return loseFlow(p.id);
-      let H, keep = idx.map(() => 1);
-      if(p.fit === 'fill'){
+      const prevPts = idx.map(i => ({ x:F.prev[i*2], y:F.prev[i*2+1] }));
+      // simple motion since the LAST frame (move + scale), applied on top of the current shape
+      const stepSim = () => {
+        const S = estimateSim(prevPts, to);
+        const k = prevPts.map((f, j) => { const q = applyH(S, f.x, f.y); return Math.hypot(q[0] - to[j].x, q[1] - to[j].y) < 3 ? 1 : 0; });
+        return { H: mulH(S, F.H), keep: k };
+      };
+      let H = null, keep = idx.map(() => 1);
+      if(p.fit === 'fill'){                                  // flat things: full perspective, measured against the lock
         if(!motionMask || motionMask.cols < from.length) motionMask = new jsfeat.matrix_t(MAXP, 1, jsfeat.U8_t | jsfeat.C1_t);
         H = estimateHomo(from, to, motionMask);
         if(H) keep = idx.map((_, j) => motionMask.data[j]);
-      }else{
-        H = estimateSim(from, to);
-        keep = from.map((f, j) => { const q = applyH(H, f.x, f.y); return Math.hypot(q[0] - to[j].x, q[1] - to[j].y) < 4 ? 1 : 0; });
+        if(H && !sane(F, H)) H = null;
       }
-      if(!H || !sane(F, H)){                                 // perspective fit failed this frame: try simple motion
-        const S = estimateSim(from, to);
-        if(sane(F, S) && F.H){ H = blendSim(F.H, S); keep = from.map(() => 1); }
-        else H = null;
+      if(!H){                                                // rounded things, or the perspective fit failed this frame
+        const r = stepSim(); if(sane(F, r.H)){ H = r.H; keep = r.keep; }
       }
       if(!H){                                                // one bad frame is fine; give up only after several
         F.fail = (F.fail || 0) + 1;
@@ -1116,10 +1125,17 @@ function trackFrame(){
       let n = 0;                                             // keep only the points that agree
       for(let j = 0; j < idx.length; j++) if(keep[j]){ const i = idx[j];
         F.ref[n*2] = F.ref[i*2]; F.ref[n*2+1] = F.ref[i*2+1]; F.prev[n*2] = F.cur[i*2]; F.prev[n*2+1] = F.cur[i*2+1]; n++; }
-      F.n = n; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames++;
+      F.n = n; F.coast = [0, 0]; F.frames++;
+      if(Date.now() - (F.lastVerify || 0) > 500 && state.cast[p.id] && state.cast[p.id].hist){
+        F.lastVerify = Date.now();
+        const vb = flowBoxVideo(p.id), mm = seedMargin(p.id), inner = [vb[0] + vb[2]*mm, vb[1] + vb[3]*mm, vb[2]*(1-2*mm), vb[3]*(1-2*mm)];
+        if(inner[2] > 8 && inner[3] > 8 && inner[0] >= 0 && inner[1] >= 0 && inner[0] + inner[2] <= video.videoWidth && inner[1] + inner[3] <= video.videoHeight
+           && bestSim(state.cast[p.id], fingerprint(video, inner)) < .22) return loseFlow(p.id);
+      }
+      F.lastOk = Date.now();
       nudgeStep(F);
       if(n < 10) return loseFlow(p.id);
-      if(n < 50 && F.frames % 8 === 0) refill(F, currPyr);
+      if(n < 50 && F.frames % 8 === 0 && p.fit !== 'fill') refill(F, currPyr);   // flat things re-anchor by feature matching instead
     });
   }
   const t = prevPyr; prevPyr = currPyr; currPyr = t; tReady = true;
@@ -1155,7 +1171,6 @@ function startMotion(){
     const r = e.rotationRate; if(!r) return; gyro.on = true;
     const now = performance.now(), dt = gyro.t ? Math.min(.1, (now - gyro.t)/1000) : 0; gyro.t = now;
     gyro.acc[0] += (r.beta || 0)*dt; gyro.acc[1] += (r.gamma || 0)*dt; gyro.acc[2] += (r.alpha || 0)*dt;
-    coastStep((r.beta || 0)*dt, (r.gamma || 0)*dt);
   });
   try{
     if(window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function')
@@ -1251,7 +1266,7 @@ async function tickLens(){
       const r = vToS(best.bbox); tr.t = [r.x, r.y, r.w, r.h]; if(!tr.c) tr.c = tr.t.slice();
       if(hasFlow()){
         if(!F.on || best.ov < .3) lockFlow(p.id, best.bbox);                      // start tracking (or it jumped)
-        else if(best.ov < .72 && (best.sim >= .42 || best.cont) && !(F.nudge && F.nudge.left > 0)) nudgeFlow(p.id, best.bbox);   // fix slow drift, keep perspective
+        else if(best.ov < .9 && (best.sim >= .42 || best.cont) && !(F.nudge && F.nudge.left > 0)) nudgeFlow(p.id, best.bbox);   // fix slow drift, keep perspective
       }
       // learn this angle so the item is easier to recognise from here next time
       if(cast.hist && best.sim < .8){
@@ -1272,9 +1287,8 @@ async function tickLens(){
 function seen(pid){
   const tr = track[pid], F = flow[pid], now = Date.now();
   if(practice) return tr.c && tr.hits >= 1 && now - tr.last < 900;
-  if(F.on && now - F.lastOk < 400) return tr.hits >= 2 && (!F.viaOrb || F.frames >= 6);   // feature finds confirm for a few frames first
-  if(F.baseRef && F.lostAt && now - F.lostAt < 700 && tr.hits >= 2) return true;   // coasting on the gyro
-  return tr.hits >= 3 && now - tr.last < 900;
+  if(hasFlow()) return F.on && now - F.lastOk < 150 && tr.hits >= 2 && (!F.viaOrb || F.frames >= 6);   // attached right now, or hidden
+  return tr.hits >= 3 && now - tr.last < 900;                // (only if the tracker library failed to load)
 }
 function practiceLens(target){
   const W = innerWidth, H = innerHeight;
@@ -1298,7 +1312,7 @@ function Euro(x){ this.x = x; this.dx = 0; }
 Euro.prototype.f = function(x, dt){
   const a = (cut) => 1 / (1 + 1/(2*Math.PI*cut*dt));
   this.dx += a(1) * ((x - this.x)/dt - this.dx);
-  const cut = 1.0 + .008*Math.abs(this.dx);
+  const cut = 2.2 + .03*Math.abs(this.dx);
   this.x += a(cut) * (x - this.x); return this.x;
 };
 let lastFrameT = 0, frameDt = 1/60;
@@ -1318,7 +1332,7 @@ function render(){
     el.classList.toggle('on', !!visible);
     // target quad: from the optical-flow tracker when it has the item, otherwise from the detector box
     let q = null, w0, h0;
-    if(F.baseRef && (F.on || (F.lostAt && now - F.lostAt < 700))){ q = flowQuad(p.id); w0 = F.w0; h0 = F.h0; }
+    if(F.baseRef && F.on){ q = flowQuad(p.id); w0 = F.w0; h0 = F.h0; }
     else if(tr.t){
       for(let i = 0; i < 4; i++) tr.c[i] += (tr.t[i] - tr.c[i]) * .28;
       const [x, y, w, h] = placeRect(p, tr.c); w0 = w; h0 = h;
@@ -1328,7 +1342,7 @@ function render(){
     // light smoothing against jitter
     const jump = tr.quad ? Math.max(...q.map((c, i) => Math.hypot(c[0] - tr.quad[i][0], c[1] - tr.quad[i][1]))) : 1e9;
     const hidden = !el.classList.contains('on');
-    if(!tr.euro || (jump > .35*Math.hypot(innerWidth, innerHeight)) || (hidden && jump > 40)){ tr.quad = q.map(c => c.slice()); tr.euro = q.flat().map(v => new Euro(v)); }   // glide on re-finds; snap only on real jumps
+    if(!tr.euro || hidden || jump > 25){ tr.quad = q.map(c => c.slice()); tr.euro = q.flat().map(v => new Euro(v)); }   // never glide through the air
     else{ const flat = q.flat().map((v, i) => tr.euro[i].f(v, frameDt)); tr.quad = [0, 1, 2, 3].map(i => [flat[i*2], flat[i*2+1]]); }
     tr.qw = w0;
     el.style.width = w0 + 'px'; el.style.height = h0 + 'px'; el.style.transformOrigin = '0 0';
