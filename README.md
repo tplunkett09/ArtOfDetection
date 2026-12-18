@@ -16,6 +16,16 @@ A walk-around detective game for your phone. Your phone becomes a **detective's 
 
 Each item's distinctive details (ORB feature points, at three sizes) are saved from the area photo, so the lens can recognise *that exact item* from a different angle than the photo was taken. The object detector is a backup. Once the lens finds an item, it locks on with optical-flow tracking ([jsfeat](https://github.com/inspirit/jsfeat), MIT, vendored in `lib/`): dozens of small details on the item are followed every frame, so the prop stays glued to it as you walk around. Flat props (the window on a TV) are warped with full perspective. The object detector only re-checks about once a second, gently correcting drift. Each new angle's fingerprint is remembered, so the item is easier to recognise from the side next time, and the phone's gyroscope keeps the prop moving during quick swings.
 
+## Object detector
+
+The lens uses Google's MediaPipe **EfficientDet** (lite2, falling back to lite0, GPU then CPU). If MediaPipe can't load, it falls back to TensorFlow **COCO-SSD**. Add `?det=coco` to the URL to force the old one for comparison.
+
+## Developer view, recording and replay
+
+- **Developer view:** add `?debug=1` to the URL, or open the Notebook and tap *Developer view*. It shows detector boxes, tracking points (green = found by the detector, orange = found by feature matching), the raw and smoothed outlines, frame rates, lock status, feature-match counts, and why tracking was lost.
+- **Record:** in the developer view, tap **⏺ Record** during a hunt (up to 30 s). You get the camera clip plus a `.json` with the case setup and a frame-by-frame tracking log, ready to share.
+- **Replay:** open the page with `?replay=1`, choose the clip and its `.json` together, and the game runs on the recording as if it were the camera. That makes problems repeatable and fixes measurable.
+
 ## Playing
 
 Open the GitHub Pages site on your phone and allow camera access (HTTPS only). The lens model (TensorFlow.js COCO-SSD) downloads on first load. Nothing is uploaded. Progress and photos stay on the device. No camera? Use **practice mode**.

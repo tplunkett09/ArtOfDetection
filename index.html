@@ -291,6 +291,14 @@
     #areas{bottom:calc(14px + env(safe-area-inset-bottom)) !important}
     #manual.high{bottom:auto !important}
   }
+  /* ---------- developer view ---------- */
+  #dbg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
+  #dbgPanel{position:fixed;left:calc(6px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));z-index:16;display:none;
+    max-width:min(94vw,420px);background:rgba(0,0,0,.72);border:1px solid rgba(46,213,115,.5);border-radius:8px;padding:6px 8px}
+  #dbgText{margin:0;font:10.5px/1.35 ui-monospace,Menlo,monospace;color:#c8f7d8;white-space:pre-wrap}
+  .dbgBtns{display:flex;gap:6px;margin-top:6px}
+  .dbgBtns button{flex:1;padding:7px;border-radius:6px;background:#1d2b22;color:#c8f7d8;font-size:12px;font-weight:700;border:1px solid rgba(46,213,115,.4)}
+  @media (orientation: landscape) and (max-height: 560px){ #dbgPanel{top:calc(70px + env(safe-area-inset-top))} }
   </style>
 </head>
 <body>
@@ -318,6 +326,11 @@
   <button class="bigbtn" id="startBtn">📸 Choose where to play</button>
   <button class="ghost" id="practiceBtn">No camera? Play in practice mode</button>
   <button class="ghost" id="resetBtn" style="display:none">Start the case over</button>
+  <div id="replayBox" style="display:none;margin-top:18px;padding:14px;border:1px dashed var(--muted);border-radius:12px">
+    <b>Replay a recording</b><p class="tip" style="text-align:left;margin:6px 0 10px">Choose the clip and its .json file together.</p>
+    <input type="file" id="replayFiles" multiple accept="video/*,.json,application/json" style="color:var(--paper);max-width:100%">
+    <button class="bigbtn" id="replayGo" style="margin-top:12px">▶ Replay</button>
+  </div>
   <p class="tip">📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
 </section>
 
@@ -360,11 +373,11 @@
   <button class="bigbtn" id="inkBtn" style="display:none;max-width:420px;margin:30px auto 0">Bag the evidence</button></div>
 <div id="sheetWrap"><div id="sheet"></div></div>
 <div id="flash"></div>
+<canvas id="dbg"></canvas>
+<div id="dbgPanel"><pre id="dbgText"></pre><div class="dbgBtns"><button id="recBtn">⏺ Record</button><button id="dbgClose">✕ Hide</button></div></div>
 <div id="toast"></div>
 <canvas id="sampler" width="64" height="48" style="display:none"></canvas>
 
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <script src="lib/jsfeat.min.js"></script>
 <script>
 /* ======================================================================
@@ -469,7 +482,7 @@ load();
 const $ = id => document.getElementById(id);
 const video = $('video');
 const sampler = $('sampler'), sctx = sampler.getContext('2d', { willReadFrequently:true });
-let model = null, practice = false, running = false, phase = 'idle';   // snap | case | done
+let model = null, practice = false, running = false, phase = 'idle', replay = false;   // snap | case | done
 let stageStart = 0, hintLevel = 0, holdCount = 0, lumaBase = null, baseSamples = [], frame = null;
 let candidates = [];      // everything usable found in the snapped areas (kept only until the case starts)
 const manualDefault = () => { $('manual').style.display = 'none'; if(phase === 'snap') finishSnaps(); else tapProp(); };
@@ -506,13 +519,46 @@ async function begin(isPractice){
     return;
   }
   $('loadMsg').textContent = 'Loading the detective\'s lens (first time takes a few seconds)…';
-  try{ model = await cocoSsd.load({ base:'mobilenet_v2' }); }
-  catch(err){
-    try{ model = await cocoSsd.load({ base:'lite_mobilenet_v2' }); }
-    catch(e){ $('loadMsg').innerHTML = 'Couldn\'t load the lens. Check your internet connection.<br><br><button class="bigbtn" style="margin-top:0" onclick="location.reload()">Retry</button>'; return; }
-  }
+  model = await loadDetector();
+  if(!model){ $('loadMsg').innerHTML = 'Couldn\'t load the lens. Check your internet connection.<br><br><button class="bigbtn" style="margin-top:0" onclick="location.reload()">Retry</button>'; return; }
   $('loading').style.display = 'none';
   enterPhase();
+}
+
+/* ======================================================================
+   OBJECT DETECTOR. First choice: Google MediaPipe EfficientDet (newer, faster,
+   better at angles). Backup: TensorFlow COCO-SSD. Both answer in the same shape:
+   [{ class, score, bbox:[x, y, w, h] }]
+   ====================================================================== */
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MP_MODELS = ['efficientdet_lite2', 'efficientdet_lite0'].map(m => `https://storage.googleapis.com/mediapipe-models/object_detector/${m}/float16/1/${m}.tflite`);
+function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+async function loadDetector(){
+  if(!/det=coco/.test(location.search)){
+    try{
+      const mp = await import(MP + '/vision_bundle.mjs');
+      const files = await mp.FilesetResolver.forVisionTasks(MP + '/wasm');
+      for(const url of MP_MODELS) for(const delegate of ['GPU', 'CPU']){
+        try{
+          const od = await mp.ObjectDetector.createFromOptions(files, { baseOptions:{ modelAssetPath:url, delegate }, runningMode:'IMAGE', scoreThreshold:.25, maxResults:25 });
+          const label = url.match(/(efficientdet_lite\d)/)[1] + ' · ' + delegate;
+          return { name:'EfficientDet ' + label, detect: async (src, maxN, minScore) => {
+            const t = performance.now(), r = od.detect(src); dbg.detMs = performance.now() - t;
+            return (r.detections || []).map(d => ({ class:d.categories[0].categoryName, score:d.categories[0].score,
+              bbox:[d.boundingBox.originX, d.boundingBox.originY, d.boundingBox.width, d.boundingBox.height] }))
+              .filter(d => d.score >= minScore).slice(0, maxN);
+          } };
+        }catch(e){ console.log('detector option failed', url, delegate, e); }
+      }
+    }catch(e){ console.log('MediaPipe unavailable, using COCO-SSD', e); }
+  }
+  try{
+    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+    let m, name = 'COCO-SSD mobilenet_v2';
+    try{ m = await cocoSsd.load({ base:'mobilenet_v2' }); }catch(e){ m = await cocoSsd.load({ base:'lite_mobilenet_v2' }); name = 'COCO-SSD lite'; }
+    return { name, detect: async (src, maxN, minScore) => { const t = performance.now(), r = await m.detect(src, maxN, minScore); dbg.detMs = performance.now() - t; return r; } };
+  }catch(e){ console.log(e); return null; }
 }
 function enterPhase(){
   if(CASE.props.some(p => !state.cast[p.id])){ state.areas = []; state.cast = {}; phase = 'snap'; startSnaps(); }
@@ -774,7 +820,8 @@ function assign(dry){
     pool.forEach(c => {
       if(used.has(key(c)) || clash(c)) return;
       const rank = p.classes.indexOf(c.cls); if(rank < 0) return;
-      const s = c.score - rank*.12 - (areaUse[c.area] || 0)*.25;      // prefer a fresh area each time
+      const detail = c.feat ? Math.min(.25, Math.max(...c.feat.map(f => f.p.length/2)) / 520) : 0;   // detailed items track best
+      const s = c.score - rank*.12 - (areaUse[c.area] || 0)*.25 + detail;      // prefer a fresh area each time
       if(s > bestS){ best = c; bestS = s; }
     });
     if(!best){                                                       // no ideal match: borrow any unused object
@@ -907,7 +954,7 @@ function lockFlow(pid, bboxVideo){
   F.H = [1,0,0,0,1,0,0,0,1]; F.lockBox = [bx, by, bw, bh]; F.viaOrb = false;
   const m = seedMargin(pid);
   seedPoints(F, (x, y) => x > bx + bw*m && x < bx + bw*(1-m) && y > by + bh*m && y < by + bh*(1-m));
-  finishLock(pid);
+  finishLock(pid); logEvent('locked ' + pid + ' via detector');
 }
 // lock from a perspective quad found by feature matching: reference space = the item seen straight-on
 function lockFlowQuad(pid, q, cw, ch){
@@ -989,7 +1036,7 @@ function orbFind(pid, checkOnly){
   const B = new Uint32Array(fr.desc.buffer, fr.desc.byteOffset, fr.pts.length*8), nb = fr.pts.length;
   if(!oModel){ oModel = new jsfeat.matrix_t(3, 3, jsfeat.F32_t | jsfeat.C1_t); oKernel = new jsfeat.motion_model.homography2d();
     oParams = new jsfeat.ransac_params_t(4, 4, .6, .995); oMask = new jsfeat.matrix_t(400, 1, jsfeat.U8_t | jsfeat.C1_t); }
-  let best = null;
+  let best = null, mMax = 0; const tOrb = performance.now();
   for(const s of cast.feat){
     if(!s._A){ const u = fromB64(s.d); Object.defineProperty(s, '_A', { value:new Uint32Array(u.buffer, 0, u.length/4), enumerable:false }); }
     const A = s._A, na = A.length/8, from = [], to = [];
@@ -1001,11 +1048,13 @@ function orbFind(pid, checkOnly){
       }
       if(b1 < 70 && b1 < .8*b2){ from.push({ x:s.p[i*2], y:s.p[i*2+1] }); to.push({ x:fr.pts[bj].x, y:fr.pts[bj].y }); }
     }
+    mMax = Math.max(mMax, from.length);
     if(from.length < 10) continue;
     if(!jsfeat.motion_estimator.ransac(oParams, oKernel, from, to, from.length, oModel, oMask, 1000)) continue;
     let inl = 0; for(let i = 0; i < from.length; i++) inl += oMask.data[i];
     if(inl >= 13 && inl/from.length > .3 && (!best || inl > best.inl)) best = { inl, H:Array.from(oModel.data.slice(0, 9)), s };
   }
+  dbg.orb = { matches:mMax, inl: best ? best.inl : 0, ok:false, ms: performance.now() - tOrb };
   if(!best) return false;
   const sc = TW / OW, s = best.s;
   const ins = s.inset || 0, ex = s.w*ins/(1-2*ins), ey = s.h*ins/(1-2*ins);          // grow back from the middle to the whole object
@@ -1020,7 +1069,7 @@ function orbFind(pid, checkOnly){
   const vb = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
   if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3) return false;      // colours must roughly agree too
   if(checkOnly) return { q, cw: s.w + 2*ex, ch: s.h + 2*ey };
-  lockFlowQuad(pid, q, s.w + 2*ex, s.h + 2*ey); flow[pid].viaOrb = true;
+  lockFlowQuad(pid, q, s.w + 2*ex, s.h + 2*ey); flow[pid].viaOrb = true; dbg.orb.ok = true; logEvent('found ' + pid + ' by features (' + best.inl + ' agree)');
   const tr = track[pid];
   const r = vToS(vb); tr.t = [r.x, r.y, r.w, r.h]; tr.c = tr.t.slice();
   tr.hits = Math.max(tr.hits, 3); tr.last = Date.now(); tr.near = 1; tr.luma = lumaIn(vb);
@@ -1078,6 +1127,7 @@ function trackFrame(){
   if(!CASE.props.some(p => flow[p.id].on)){ tReady = false; return; }
   const now = performance.now(); if(now - lastTrackT < 28) return; lastTrackT = now;   // ~30 fps
   if(!trackerInit()) return;
+  dbg.tcount++; if(now - dbg.tlast > 1000){ dbg.tfps = dbg.tcount * 1000/(now - dbg.tlast); dbg.tcount = 0; dbg.tlast = now; }
   grabGray(currPyr);
   {
     CASE.props.forEach(p => {
@@ -1090,7 +1140,7 @@ function trackFrame(){
         const x = F.cur[i*2], y = F.cur[i*2+1];
         if(F.status[i] === 1 && x > 1 && y > 1 && x < TW-1 && y < TH-1){ from.push({ x:F.ref[i*2], y:F.ref[i*2+1] }); to.push({ x, y }); idx.push(i); }
       }
-      if(from.length < 8) return loseFlow(p.id);
+      if(from.length < 8) return loseFlow(p.id, 'lost points (' + from.length + ' left)');
       const prevPts = idx.map(i => ({ x:F.prev[i*2], y:F.prev[i*2+1] }));
       // simple motion since the LAST frame (move + scale), applied on top of the current shape
       const stepSim = () => {
@@ -1111,7 +1161,7 @@ function trackFrame(){
       if(!H){                                                // one bad frame is fine; give up only after several
         F.fail = (F.fail || 0) + 1;
         for(let j = 0; j < idx.length; j++){ const i = idx[j]; F.prev[i*2] = F.cur[i*2]; F.prev[i*2+1] = F.cur[i*2+1]; }
-        if(F.fail > 5) return loseFlow(p.id);
+        if(F.fail > 5) return loseFlow(p.id, 'motion fit failed 6 frames');
         return;
       }
       F.fail = 0;
@@ -1130,17 +1180,17 @@ function trackFrame(){
         F.lastVerify = Date.now();
         const vb = flowBoxVideo(p.id), mm = seedMargin(p.id), inner = [vb[0] + vb[2]*mm, vb[1] + vb[3]*mm, vb[2]*(1-2*mm), vb[3]*(1-2*mm)];
         if(inner[2] > 8 && inner[3] > 8 && inner[0] >= 0 && inner[1] >= 0 && inner[0] + inner[2] <= video.videoWidth && inner[1] + inner[3] <= video.videoHeight
-           && bestSim(state.cast[p.id], fingerprint(video, inner)) < .22) return loseFlow(p.id);
+           && bestSim(state.cast[p.id], fingerprint(video, inner)) < .22) return loseFlow(p.id, 'colour check: drifted off item');
       }
       F.lastOk = Date.now();
       nudgeStep(F);
-      if(n < 10) return loseFlow(p.id);
+      if(n < 10) return loseFlow(p.id, 'too few agreeing points (' + n + ')');
       if(n < 50 && F.frames % 8 === 0 && p.fit !== 'fill') refill(F, currPyr);   // flat things re-anchor by feature matching instead
     });
   }
   const t = prevPyr; prevPyr = currPyr; currPyr = t; tReady = true;
 }
-function loseFlow(pid){ const F = flow[pid]; if(F.on){ F.on = false; F.lostAt = Date.now(); } }
+function loseFlow(pid, why){ const F = flow[pid]; if(F.on){ F.on = false; F.lostAt = Date.now(); F.why = why || '?'; logEvent('lost ' + pid + ': ' + F.why); } }
 
 // quad (4 screen corners) of the prop as the tracker currently sees it
 function flowQuad(pid){
@@ -1247,7 +1297,7 @@ async function tickLens(){
     detCan.getContext('2d').drawImage(video, 0, 0);
     grabGray(snapPyr, detCan); snapReady = true; src = detCan;
   }
-  const preds = await model.detect(src, 15, .35);
+  const preds = await model.detect(src, 15, .35); dbg.preds = preds.filter(p => LABEL[p.class]);
   const relaxed = elapsed() > 45000;
   watching.forEach(p => {
     const cast = state.cast[p.id], tr = track[p.id], F = flow[p.id];
@@ -1317,7 +1367,7 @@ Euro.prototype.f = function(x, dt){
 };
 let lastFrameT = 0, frameDt = 1/60;
 function render(){
-  const pnow = performance.now(); frameDt = lastFrameT ? Math.min(.1, Math.max(.005, (pnow - lastFrameT)/1000)) : 1/60; lastFrameT = pnow;
+  const pnow = performance.now(); if(lastFrameT) dbg.fps = dbg.fps*.9 + (1000/Math.max(1, pnow - lastFrameT))*.1; frameDt = lastFrameT ? Math.min(.1, Math.max(.005, (pnow - lastFrameT)/1000)) : 1/60; lastFrameT = pnow;
   trackFrame();
   const now = Date.now(), st = phase === 'case' ? curStep() : null;
   CASE.props.forEach(p => {
@@ -1354,7 +1404,121 @@ function render(){
   $('heatDot').style.left = pct + '%';
   $('heatWord').textContent = heat > .92 ? 'IT\'S HERE' : heat > .7 ? 'HOT' : heat > .45 ? 'WARMER' : heat > .25 ? 'COOL' : 'COLD';
   $('heatWord').style.color = heat > .7 ? '#ff7a4a' : heat > .45 ? '#e0a050' : '#8fb2e8';
+  if(dbg.on) drawDebug();
+  recordFrame();
   requestAnimationFrame(render);
+}
+
+/* ======================================================================
+   DEVELOPER VIEW: see what the lens sees (?debug=1, or Notebook → Developer view)
+   ====================================================================== */
+const dbg = { on:false, detMs:0, fps:0, tfps:0, tcount:0, tlast:performance.now(), preds:[], orb:null, events:[] };
+try{ dbg.on = /debug=1/.test(location.search) || localStorage.getItem('aod-debug') === '1'; }catch(e){}
+function logEvent(msg){
+  const t = rec.on ? +((performance.now() - rec.t0)/1000).toFixed(2) : null;
+  dbg.events.unshift((t !== null ? t + 's ' : '') + msg); dbg.events.length = Math.min(dbg.events.length, 6);
+  if(rec.on) rec.events.push({ t, msg });
+}
+function setDebug(on){ dbg.on = on; try{ localStorage.setItem('aod-debug', on ? '1' : '0'); }catch(e){} $('dbgPanel').style.display = on ? 'block' : 'none'; if(!on){ const c = $('dbg'); c.getContext('2d').clearRect(0, 0, c.width, c.height); } }
+function drawDebug(){
+  const c = $('dbg'), dpr = devicePixelRatio || 1;
+  if(c.width !== innerWidth*dpr || c.height !== innerHeight*dpr){ c.width = innerWidth*dpr; c.height = innerHeight*dpr; }
+  const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight);
+  // detector boxes
+  x.lineWidth = 1; x.font = '10px monospace';
+  dbg.preds.forEach(p => { const r = vToS(p.bbox); x.strokeStyle = 'rgba(120,200,255,.8)'; x.strokeRect(r.x, r.y, r.w, r.h);
+    x.fillStyle = 'rgba(120,200,255,.95)'; x.fillText(p.class + ' ' + Math.round(p.score*100) + '%', r.x + 2, r.y + 11); });
+  // tracking points + raw (unsmoothed) quad
+  CASE.props.forEach(p => {
+    const F = flow[p.id]; if(!F.on || !video.videoWidth) return;
+    x.fillStyle = F.viaOrb ? '#ff9f43' : '#2ed573';
+    for(let i = 0; i < F.n; i++){ const s = pToS(F.prev[i*2], F.prev[i*2+1]); x.fillRect(s[0] - 1.5, s[1] - 1.5, 3, 3); }
+    if(F.baseRef){ const q = flowQuad(p.id); x.strokeStyle = '#2ed573'; x.lineWidth = 2; x.beginPath(); q.forEach((c, i) => i ? x.lineTo(c[0], c[1]) : x.moveTo(c[0], c[1])); x.closePath(); x.stroke(); }
+    const tq = track[p.id].quad; if(tq){ x.strokeStyle = '#f3c768'; x.lineWidth = 1; x.setLineDash([4, 3]); x.beginPath(); tq.forEach((c, i) => i ? x.lineTo(c[0], c[1]) : x.moveTo(c[0], c[1])); x.closePath(); x.stroke(); x.setLineDash([]); }
+  });
+  // stats
+  const st = phase === 'case' ? curStep() : null, pid = st ? (st.prop || (st.clue ? CASE.clues[st.clue].prop : null)) : null;
+  const F = pid ? flow[pid] : null, cast = pid ? state.cast[pid] : null;
+  const lines = [
+    `${model ? model.name : practice ? 'practice' : 'no detector'} · det ${dbg.detMs.toFixed(0)}ms`,
+    `screen ${dbg.fps.toFixed(0)}fps · tracker ${dbg.tfps.toFixed(0)}fps · lens ${lenses[lensIdx] ? lenses[lensIdx].label : '-'}${dz > 1 ? ' (digital ' + dz + '×)' : ''}`,
+    `phase ${phase}${st ? ' · step ' + (state.step + 1) + ' ' + st.type : ''}${pid ? ' · ' + pid + ' = your ' + (cast ? cast.cls + ' (area ' + (cast.area + 1) + ')' : '?') : ''}`,
+    F ? `track ${F.on ? 'LOCKED via ' + (F.viaOrb ? 'features' : 'detector') : 'off'} · pts ${F.n} · frames ${F.frames || 0} · fail ${F.fail || 0}` : '',
+    F && !F.on && F.why ? `last lost: ${F.why}` : '',
+    dbg.orb ? `features: ${dbg.orb.matches} matches, ${dbg.orb.inl} agree${dbg.orb.ok ? ' ✓ found' : ''} · ${dbg.orb.ms.toFixed(0)}ms` : '',
+    `instinct ${(heat*100).toFixed(0)}%` + (cast && cast.views ? ` · learned views ${cast.views.length}` : ''),
+    ...dbg.events.map(e => '› ' + e)
+  ].filter(Boolean);
+  $('dbgText').textContent = lines.join('\n');
+}
+
+/* ======================================================================
+   SESSION RECORDING: a short clip of exactly what the camera sees, plus the
+   case setup and a frame-by-frame tracking log, so the game can be tuned
+   against real footage (open the page with ?replay=1 to play it back).
+   ====================================================================== */
+const rec = { on:false, mr:null, chunks:[], t0:0, log:[], events:[], timer:null, files:null };
+function recMime(){ return ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || ''; }
+function toggleRecording(){
+  if(rec.on) return stopRecording();
+  if(!video.srcObject || !window.MediaRecorder){ toast(practice || replay ? 'Recording needs the live camera' : 'This browser can\'t record video'); return; }
+  rec.chunks = []; rec.log = []; rec.events = []; rec.files = null;
+  try{ rec.mr = new MediaRecorder(video.srcObject, { mimeType: recMime() || undefined, videoBitsPerSecond: 6e6 }); }
+  catch(e){ toast('Couldn\'t start recording'); return; }
+  rec.mr.ondataavailable = e => { if(e.data && e.data.size) rec.chunks.push(e.data); };
+  rec.mr.onstop = finishRecording;
+  rec.mr.start(500); rec.on = true; rec.t0 = performance.now();
+  logEvent('recording started');
+  rec.timer = setInterval(() => { const s = (performance.now() - rec.t0)/1000; $('recBtn').textContent = `⏹ Stop ${s.toFixed(0)}s`; if(s >= 30) stopRecording(); }, 250);
+}
+function stopRecording(){ if(!rec.on) return; rec.on = false; clearInterval(rec.timer); $('recBtn').textContent = '⏺ Record'; try{ rec.mr.stop(); }catch(e){} }
+function recordFrame(){
+  if(!rec.on) return;
+  const st = phase === 'case' ? curStep() : null, pid = st ? (st.prop || (st.clue ? CASE.clues[st.clue].prop : null)) : null;
+  const F = pid ? flow[pid] : null, tq = pid ? track[pid].quad : null;
+  rec.log.push({ t: +((performance.now() - rec.t0)/1000).toFixed(3), phase, step: state.step, pid,
+    on: F ? F.on : false, via: F && F.on ? (F.viaOrb ? 'features' : 'detector') : null, n: F ? F.n : 0,
+    vis: pid ? $('prop-' + pid).classList.contains('on') : false, q: tq ? tq.flat().map(v => Math.round(v)) : null, heat: +heat.toFixed(2) });
+}
+function finishRecording(){
+  const type = (rec.mr && rec.mr.mimeType) || 'video/webm', ext = type.includes('mp4') ? 'mp4' : 'webm';
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const session = { version:1, created:new Date().toISOString(), userAgent:navigator.userAgent,
+    screen:{ w:innerWidth, h:innerHeight, dpr:devicePixelRatio || 1 }, video:{ w:video.videoWidth, h:video.videoHeight },
+    lens: lenses[lensIdx] ? lenses[lensIdx].label : null, zoom:dz, detector: model ? model.name : null,
+    state, log: rec.log, events: rec.events };
+  rec.files = [ new File([new Blob(rec.chunks, { type })], `aod-session-${stamp}.${ext}`, { type }),
+                new File([JSON.stringify(session)], `aod-session-${stamp}.json`, { type:'application/json' }) ];
+  const mb = (rec.files[0].size/1e6).toFixed(1);
+  openSheet(`<div class="kicker">Developer view</div><h2 class="serif">🎬 Recording saved</h2>
+    <p>${mb} MB clip plus the case setup and a frame-by-frame tracking log. Send both files to Claude so the lens can be tuned on your real camera.</p>
+    <button class="sheetbtn" id="shareRec">Share the 2 files</button>
+    <button class="sheetbtn alt" id="dlRec">Download instead</button>
+    <button class="sheetbtn alt" onclick="closeSheet()">Close</button>`);
+  $('shareRec').onclick = async () => {
+    try{ if(navigator.canShare && navigator.canShare({ files: rec.files })){ await navigator.share({ files: rec.files, title:'Art of Detection session' }); return; } }catch(e){ if(e.name === 'AbortError') return; }
+    $('dlRec').onclick();
+  };
+  $('dlRec').onclick = () => rec.files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
+}
+
+/* ======================================================================
+   REPLAY (?replay=1): play a recorded clip as if it were the camera
+   ====================================================================== */
+async function startReplay(videoFile, sessionFile){
+  replay = true;
+  let session = null;
+  try{ session = JSON.parse(await sessionFile.text()); }catch(e){ toast('That session file couldn\'t be read'); return; }
+  state = Object.assign(blank(), session.state); save();
+  $('intro').classList.remove('on'); $('game').classList.add('on');
+  video.src = URL.createObjectURL(videoFile); video.loop = true; video.muted = true;
+  await video.play();
+  dz = session.zoom || 1; video.style.transform = dz > 1 ? `scale(${dz})` : '';
+  $('loadMsg').textContent = 'Loading the detective\'s lens…';
+  model = await loadDetector();
+  $('loading').style.display = 'none';
+  logEvent('replaying ' + videoFile.name);
+  enterPhase();
 }
 
 /* ======================================================================
@@ -1500,6 +1664,7 @@ $('nbBtn').onclick = () => {
     else html += `<div class="nbitem locked"><div class="ph">❓</div><div><b>Clue ${i+1}</b><small>Still hidden somewhere…</small></div></div>`;
   });
   html += `<button class="sheetbtn alt" onclick="closeSheet()">Back to searching</button>`;
+  html += `<button class="sheetbtn alt" style="border-style:dashed;opacity:.75" onclick="setDebug(!dbg.on);closeSheet()">🐞 Developer view: ${dbg.on ? 'on' : 'off'}</button>`;
   openSheet(html);
 };
 
@@ -1563,6 +1728,17 @@ function showSolution(fresh){
 function openSheet(html){ $('sheet').innerHTML = html; $('sheetWrap').classList.add('on'); $('sheet').scrollTop = 0; }
 function closeSheet(){ $('sheetWrap').classList.remove('on'); }
 function sheetOpen(){ return $('sheetWrap').classList.contains('on'); }
+$('recBtn').onclick = toggleRecording;
+$('dbgClose').onclick = () => setDebug(false);
+setDebug(dbg.on);
+if(/replay=1/.test(location.search)){
+  $('replayBox').style.display = 'block';
+  $('replayGo').onclick = () => {
+    const fs = [...$('replayFiles').files], v = fs.find(f => f.type.startsWith('video') || /\.(mp4|webm|mov)$/i.test(f.name)), j = fs.find(f => /\.json$/i.test(f.name));
+    if(!v || !j){ toast('Pick both the clip and the .json'); return; }
+    startReplay(v, j);
+  };
+}
 </script>
 </body>
 </html>
