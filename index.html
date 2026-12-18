@@ -331,7 +331,7 @@
     <input type="file" id="replayFiles" multiple accept="video/*,.json,application/json" style="color:var(--paper);max-width:100%">
     <button class="bigbtn" id="replayGo" style="margin-top:12px">▶ Replay</button>
   </div>
-  <p class="tip">Across your photos the game needs: a screen (TV, monitor or laptop), something to drink from, a small thing on a table or shelf, and somewhere to sit.<br>📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
+  <p class="tip">Across your photos the game needs: a screen (TV, monitor or laptop), something to drink from, a desk or table, and somewhere to sit.<br>📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
 </section>
 
 <!-- ================= GAME ================= -->
@@ -396,9 +396,11 @@ const CASE = {
     { id:'window', icon:'🪟', name:'The Shattered Window', img:'props/window.webp', aspect:1280/720,
       classes:['tv','laptop','refrigerator'], fit:'fill', inset:[.03,.04,.03,.06], need:'a screen (TV, monitor or laptop)' },
     { id:'mug', icon:'☕', name:'The Midnight Mug', img:'props/mug.webp', aspect:640/760,
-      classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.08, need:'something to drink from (cup, mug, glass or bottle)' },
+      classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.04, cover:{ t:.224, b:.89, l:.14, r:.73 }, need:'something to drink from (cup, mug, glass or bottle)' },
     { id:'stand', icon:'🕰️', name:'Grandpa\'s Watch Stand', img:'props/stand.webp', aspect:640/760,
-      classes:['potted plant','clock','vase','teddy bear','bottle','cup','bowl'], fit:'stand', scale:1.0, need:'a small thing on a table or shelf (plant, clock, vase or bottle)' },
+      classes:['potted plant','clock','vase','teddy bear','bottle','cup','bowl','book','dining table'], fit:'stand', scale:1.0,
+      fitFor:{ 'book':{ fit:'stand', scale:1.6 }, 'dining table':{ fit:'on', w:.13, y:.42 } },
+      need:'a desk or table, or something on one (plant, clock, vase, papers)' },
     { id:'seat', icon:'🎮', name:'Marcus\'s Seat', img:'props/controller.webp', aspect:900/600,
       classes:['couch','chair','bed','bench'], fit:'on', w:.55, y:.5, need:'somewhere to sit (couch, chair or bed)' }
   ],
@@ -464,7 +466,8 @@ const CASE = {
 
 // Only objects the camera recognises reliably. Anything else (boxes, people, odd shapes) is ignored.
 const LABEL = { 'tv':'TV','laptop':'laptop','refrigerator':'fridge','cup':'cup','wine glass':'glass','bottle':'bottle','bowl':'bowl',
-  'vase':'vase','potted plant':'plant','clock':'clock','teddy bear':'stuffed animal','couch':'couch','chair':'chair','bed':'bed','bench':'bench' };
+  'vase':'vase','potted plant':'plant','clock':'clock','teddy bear':'stuffed animal','couch':'couch','chair':'chair','bed':'bed','bench':'bench',
+  'dining table':'desk', 'book':'stack of papers' };
 const PROP = Object.fromEntries(CASE.props.map(p => [p.id, p]));
 const MAX_AREAS = 5;
 
@@ -798,7 +801,7 @@ async function studyStill(still, areaIdx){
     const g = groups.find(g => g.cls === d.cls && iou(g.bbox, d.bbox) > .35);
     if(g){ g.votes++; g.best = Math.max(g.best, d.score); } else groups.push({ ...d, votes:1, best:d.score });
   });
-  const keep = groups.filter(g => (g.votes >= 2 || g.best >= .72) && (g.bbox[2]*g.bbox[3]) / (W*H) > .008);
+  const keep = groups.filter(g => (g.votes >= 2 || g.best >= .55) && (g.bbox[2]*g.bbox[3]) / (W*H) > .008);
   return keep.map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
     const vb = [x, y, Math.min(W-x, b[2]+2*px), Math.min(H-y, b[3]+2*py)];
@@ -945,7 +948,7 @@ function seedPoints(F, inside, gridQuad){
 function seedMargin(pid){ return PROP[pid].fit === 'fill' ? .08 : .22; }
 function finishLock(pid){
   const F = flow[pid];
-  F.baseRef = placeRect(PROP[pid], F.lockBox);
+  F.baseRef = placeRect(propFit(pid), F.lockBox);
   const b = F.baseRef, q = [[b[0], b[1]], [b[0]+b[2], b[1]], [b[0]+b[2], b[1]+b[3]], [b[0], b[1]+b[3]]].map(c => { const t = applyH(F.H, c[0], c[1]); return pToS(t[0], t[1]); });
   F.w0 = Math.max(40, Math.hypot(q[1][0]-q[0][0], q[1][1]-q[0][1])); F.h0 = Math.max(40, Math.hypot(q[3][0]-q[0][0], q[3][1]-q[0][1]));
   F.on = true; F.pending = true; F.lastOk = Date.now(); F.coast = [0, 0]; F.frames = 0; F.fail = 0; F.nudge = null; F.lastConfirm = Date.now();
@@ -1361,11 +1364,16 @@ function practiceLens(target){
   if(elapsed() < 2500) return;
   const tr = track[target]; tr.t = boxes[target]; if(!tr.c) tr.c = tr.t.slice(); tr.hits = 8; tr.last = Date.now(); tr.luma = 110;
 }
+function propFit(pid){ const p = PROP[pid], c = state.cast[pid]; return c && p.fitFor && p.fitFor[c.cls] ? Object.assign({}, p, p.fitFor[c.cls]) : p; }
 function placeRect(p, r){
   const [x, y, w, h] = r;
   if(p.fit === 'fill'){ const [l, t, rr, b] = p.inset; return [x + w*l, y + h*t, w*(1-l-rr), h*(1-t-b)]; }
   if(p.fit === 'on'){ const pw = w*p.w, ph = pw / p.aspect; return [x + w/2 - pw/2, y + h*p.y - ph/2, pw, ph]; }
   let ph = h*p.scale, pw = ph*p.aspect;
+  if(p.cover){                                               // hide the real object completely (a tall tumbler → a big mug)
+    const c = p.cover; ph = Math.max(h/(c.b - c.t), w/((c.r - c.l)*p.aspect)) * p.scale; pw = ph*p.aspect;
+    return [x + w/2 - pw*(c.l + c.r)/2, y + h - ph*c.b, pw, ph];   // the mug's body sits exactly over the object
+  }
   if(pw > w*p.scale*1.4){ pw = w*p.scale*1.4; ph = pw / p.aspect; }
   return [x + w/2 - pw/2, y + h - ph*.93, pw, ph];
 }
@@ -1397,7 +1405,7 @@ function render(){
     if(F.baseRef && F.on){ q = flowQuad(p.id); w0 = F.w0; h0 = F.h0; }
     else if(tr.t){
       for(let i = 0; i < 4; i++) tr.c[i] += (tr.t[i] - tr.c[i]) * .28;
-      const [x, y, w, h] = placeRect(p, tr.c); w0 = w; h0 = h;
+      const [x, y, w, h] = placeRect(propFit(p.id), tr.c); w0 = w; h0 = h;
       q = [[x, y], [x+w, y], [x+w, y+h], [x, y+h]];
     }
     if(!q) return;
