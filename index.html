@@ -112,6 +112,16 @@
   #leadThumb{width:46px;height:46px;border-radius:8px;object-fit:cover;border:2px solid #fff;display:none;flex:0 0 46px}
   #lead small{display:block;font-size:11px;letter-spacing:.15em;color:var(--brass);text-transform:uppercase}
   #leadText{font-size:15px;line-height:1.35;margin-top:3px}
+  #topRow{display:flex;gap:8px;align-items:flex-start}
+  #topRow #lead{flex:1;min-width:0;transition:opacity .45s,transform .45s}
+  #lead.min{display:none}
+  #lead.fading{opacity:0;transform:translateY(-8px)}
+  .roundbtn{flex:0 0 auto;height:44px;min-width:44px;border-radius:12px;background:var(--glass);color:var(--paper);
+    border:1px solid rgba(216,166,74,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:20px;line-height:1;padding:0 12px}
+  #infoBtn{display:none;font-size:15px;font-weight:700;color:var(--brass2);animation:pop .35s ease-out}
+  #infoBtn.on{display:block}
+  #infoBtn span{font-family:Georgia,serif;font-style:italic;font-size:19px;margin-right:2px}
+  @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
   #progress{display:flex;gap:6px;margin-top:8px}
   #progress i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
   #progress i.done{background:var(--brass2)}
@@ -139,6 +149,10 @@
   /* ---------- Sheet (modal) ---------- */
   #sheetWrap{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:20}
   #sheetWrap.on{display:block}
+  #sheetX{position:sticky;top:-8px;float:right;margin:-8px -8px 0 8px;width:38px;height:38px;border-radius:50%;
+    background:#2a2219;color:var(--paper);font-size:18px;line-height:38px;text-align:center;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+  .confirm{background:#f6dcd6;border:2px solid var(--red);border-radius:12px;padding:12px 14px;margin-top:12px}
+  .confirm p{margin:0 0 4px !important}
   #sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;overflow-y:auto;
     background:var(--paper);color:#2a2219;border-radius:18px 18px 0 0;
     padding:20px 20px calc(24px + env(safe-area-inset-bottom));animation:up .28s ease-out}
@@ -257,7 +271,7 @@
   /* ---------- sideways (landscape) layout ---------- */
   @media (orientation: landscape) and (max-height: 560px){
     #topbar{padding:calc(8px + env(safe-area-inset-top)) calc(300px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));background:linear-gradient(180deg,rgba(0,0,0,.7),transparent)}
-    #lead{padding:7px 10px} #leadText{font-size:13px} #leadThumb{width:36px;height:36px;flex-basis:36px}
+    #lead{padding:7px 10px} #leadText{font-size:13px} .roundbtn{height:38px;min-width:38px;font-size:17px} #leadThumb{width:36px;height:36px;flex-basis:36px}
     #progress{margin-top:5px}
     #heat,#meter{top:calc(8px + env(safe-area-inset-top));left:auto;right:calc(12px + env(safe-area-inset-right));transform:none;width:270px}
     #status{bottom:calc(66px + env(safe-area-inset-bottom));font-size:12px}
@@ -349,7 +363,11 @@
   <div id="heat"><small><span>Detective's instinct</span><span id="heatWord">COLD</span></small><div id="heatBar"><div id="heatDot"></div></div></div>
 
   <div id="topbar">
-    <div id="lead"><img id="leadThumb" alt=""><div><small id="leadKicker"></small><div id="leadText"></div></div></div>
+    <div id="topRow">
+      <div id="lead"><img id="leadThumb" alt=""><div><small id="leadKicker"></small><div id="leadText"></div></div></div>
+      <button class="roundbtn" id="infoBtn" aria-label="Show instructions"><span>i</span> How to play</button>
+      <button class="roundbtn" id="menuBtn" aria-label="Menu">☰</button>
+    </div>
     <div id="progress"></div>
   </div>
 
@@ -511,6 +529,41 @@ CASE.props.forEach(p => {
 $('startBtn').onclick = () => begin(false);
 $('practiceBtn').onclick = () => begin(true);
 $('resetBtn').onclick = () => { state = blank(); save(); location.reload(); };
+
+/* ---------- instructions box: shown on open, then folds into an "i" button ---------- */
+let leadTimer = 0;
+function showLead(foldAfter){
+  clearTimeout(leadTimer); const L = $('lead');
+  L.classList.remove('min', 'fading'); $('infoBtn').classList.remove('on');
+  if(foldAfter) leadTimer = setTimeout(foldLead, foldAfter);
+}
+function foldLead(){
+  clearTimeout(leadTimer); const L = $('lead');
+  L.classList.add('fading');
+  leadTimer = setTimeout(() => { L.classList.add('min'); $('infoBtn').classList.add('on'); }, 450);
+}
+$('infoBtn').onclick = () => showLead(8000);
+$('lead').onclick = () => { if(phase === 'snap') foldLead(); };
+
+/* ---------- menu: available on every game screen ---------- */
+$('menuBtn').onclick = () => openMenu();
+function openMenu(confirming){
+  const snapping = phase === 'snap';
+  let html = `<div class="kicker">Case 001 · The Missing Pocket Watch</div><h2 class="serif">☰ Menu</h2>
+    <button class="sheetbtn" onclick="closeSheet()">▶ Resume</button>`;
+  if(!snapping) html += `<button class="sheetbtn alt" onclick="closeSheet();$('nbBtn').onclick()">📓 Notebook</button>`;
+  html += `<button class="sheetbtn alt" onclick="closeSheet();$('helpBtn').onclick()">💡 Hints</button>`;
+  if(snapping && state.areas.length) html += `<button class="sheetbtn alt" onclick="closeSheet();clearSnaps();showLead(6000)">↺ Clear my photos</button>`;
+  if(confirming) html += `<div class="confirm"><p><b>Start the case over?</b></p><p style="font-size:14px">Your photos, hiding spots and evidence found will be erased. The game will hide everything again in new spots.</p>
+      <button class="sheetbtn" style="background:var(--red)" onclick="restartCase()">Yes, start over</button>
+      <button class="sheetbtn alt" onclick="openMenu()">Cancel</button></div>`;
+  else html += `<button class="sheetbtn alt" onclick="openMenu(true)">⟲ Start the case over</button>`;
+  html += `<button class="sheetbtn alt" onclick="save();location.reload()">🏠 Title screen</button>
+    <p class="tip" style="font-size:12px;color:#6b5c45;text-align:center;margin-top:12px">Your progress is saved on this phone, so you can leave and come back.</p>
+    <button class="sheetbtn alt" style="border-style:dashed;opacity:.75" onclick="setDebug(!dbg.on);closeSheet()">🐞 Developer view: ${dbg.on ? 'on' : 'off'}</button>`;
+  openSheet(html);
+}
+function restartCase(){ state = blank(); save(); location.reload(); }
 
 async function begin(isPractice){
   practice = isPractice;
@@ -730,7 +783,7 @@ function startSnaps(){
   resetStage(); candidates = [];
   $('leadKicker').textContent = 'Choose where to play';
   $('leadText').innerHTML = 'Snap <b>2–5 areas</b> you\'re happy to search: a wall, a counter, the couch, a shelf. Take wide shots. I\'ll hide the evidence somewhere in them.';
-  $('leadThumb').style.display = 'none';
+  $('leadThumb').style.display = 'none'; showLead(6000);
   $('shutter').style.display = 'block'; $('areas').innerHTML = ''; $('areas').style.display = 'flex';
   $('helpBtn').style.display = 'block'; updateHUD(); updateSnapUI();
   drawZoom();
@@ -903,7 +956,7 @@ function finishSnaps(){
   openSheet(`<div class="kicker">The evidence is hidden</div><h2 class="serif">🕵️ Somewhere in your home…</h2>
     <p>I've hidden four pieces of evidence among the things in your ${state.areas.length} areas. You won't know what they are until your lens finds them.</p>
     <p>Follow the riddles and your <b>instinct meter</b>: it warms up as you get closer.</p>
-    <button class="sheetbtn" id="goCase">Begin the investigation →</button>`);
+    <button class="sheetbtn" id="goCase" data-x>Begin the investigation →</button>`);
   $('goCase').onclick = () => { closeSheet(); startStep(); };
 }
 
@@ -1658,7 +1711,7 @@ function startStep(){
   const st = curStep(), n = state.found.length + 1;
   $('leadKicker').textContent = `Lead ${Math.min(n, CASE.clueOrder.length)} of ${CASE.clueOrder.length}`;
   $('leadText').innerHTML = st.lead;
-  $('leadThumb').style.display = 'none';
+  $('leadThumb').style.display = 'none'; showLead(0);
   $('helpBtn').style.display = 'block';
   if(st.type === 'find' || st.clue){ const pid = st.prop || CASE.clues[st.clue].prop, im = $('prop-' + pid).querySelector('img'), src = propFit(pid).img; if(!im.src.endsWith(src)) im.src = src; }
   if(st.type === 'find'){ $('prop-' + st.prop).classList.add('target'); $('heat').style.display = 'block'; heat = 0; }
@@ -1694,7 +1747,7 @@ function tapProp(){
   if(st.beat){
     openSheet(`<div class="kicker">Hidden ${hiddenWhere(st.prop)}</div><h2 class="serif">${PROP[st.prop].icon} ${st.beat.title}</h2>
       <img class="evphoto" src="${propFit(st.prop).img}"><p>${st.beat.text}</p>
-      <button class="sheetbtn" id="beatGo">Do it →</button>`);
+      <button class="sheetbtn" id="beatGo" data-x>Do it →</button>`);
     $('beatGo').onclick = () => { closeSheet(); nextStep(); };
   } else nextStep();
 }
@@ -1755,7 +1808,7 @@ function awardClue(clueId){
     <p>${(clue.textFor && cc && clue.textFor[cc.cls]) || clue.text}</p>
     <div class="evidence serif">${clue.evidence}</div>
     <p><span class="tag">DETECTIVE'S NOTE</span><br>${clue.note}</p>
-    <button class="sheetbtn" id="contBtn">${state.step >= CASE.steps.length ? 'I\'ve got everything →' : 'Next lead →'}</button>`);
+    <button class="sheetbtn" id="contBtn" data-x>${state.step >= CASE.steps.length ? 'I\'ve got everything →' : 'Next lead →'}</button>`);
   $('contBtn').onclick = () => { closeSheet(); if(state.step >= CASE.steps.length){ phase = 'done'; allFound(); } else startStep(); };
 }
 function updateHUD(){
@@ -1794,7 +1847,6 @@ $('nbBtn').onclick = () => {
     else html += `<div class="nbitem locked"><div class="ph">❓</div><div><b>Clue ${i+1}</b><small>Still hidden somewhere…</small></div></div>`;
   });
   html += `<button class="sheetbtn alt" onclick="closeSheet()">Back to searching</button>`;
-  html += `<button class="sheetbtn alt" style="border-style:dashed;opacity:.75" onclick="setDebug(!dbg.on);closeSheet()">🐞 Developer view: ${dbg.on ? 'on' : 'off'}</button>`;
   openSheet(html);
 };
 
@@ -1855,7 +1907,15 @@ function showSolution(fresh){
     <button class="sheetbtn alt" onclick="state=blank();save();location.reload()">Play again (new areas, new hiding spots)</button>`);
 }
 
-function openSheet(html){ $('sheet').innerHTML = html; $('sheetWrap').classList.add('on'); $('sheet').scrollTop = 0; }
+function openSheet(html){
+  $('sheet').innerHTML = `<button id="sheetX" aria-label="Close">✕</button>` + html;
+  $('sheetX').onclick = sheetX;
+  $('sheetWrap').classList.add('on'); $('sheet').scrollTop = 0;
+}
+/* ✕ or a tap on the dimmed backdrop closes any pop-up. Pop-ups that move the story on
+   (marked data-x) take their main action instead, so closing can never strand the game. */
+function sheetX(){ const d = $('sheet').querySelector('[data-x]'); d ? d.click() : closeSheet(); }
+$('sheetWrap').addEventListener('click', e => { if(e.target === $('sheetWrap')) sheetX(); });
 function closeSheet(){ $('sheetWrap').classList.remove('on'); }
 function sheetOpen(){ return $('sheetWrap').classList.contains('on'); }
 $('recBtn').onclick = toggleRecording;
