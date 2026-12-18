@@ -26,11 +26,11 @@ Each item's distinctive details (ORB feature points, at three sizes) are saved f
 
 ## Object detector
 
-The lens uses Google's MediaPipe **EfficientDet** (lite2, falling back to lite0, GPU then CPU). If MediaPipe can't load, it falls back to TensorFlow **COCO-SSD**. Add `?det=coco` to the URL to force the old one for comparison.
+The lens uses Google's MediaPipe **EfficientDet** (lite2, falling back to lite0). MediaPipe itself is served from this site (`lib/mediapipe/`, Apache-2.0, unmodified 0.10.14), with the CDN as a backup. The model is downloaded once with a progress bar and kept on the phone (Cache Storage); a download that isn't a real model file is never kept. On iPhone/iPad it starts on the processor (CPU) first, since Safari's graphics-chip mode can hang; every step has a time limit. If the sharper lens can't start, the game falls back to TensorFlow **COCO-SSD**, says so, and the ☰ menu shows why, with a *Try again* button. Add `?det=coco` to force the basic lens for comparison.
 
 ## Developer view, recording and replay
 
-- **Developer view:** add `?debug=1` to the URL, or open the Notebook and tap *Developer view*. It shows detector boxes, tracking points (green = found by the detector, orange = found by feature matching), the raw and smoothed outlines, frame rates, lock status, feature-match counts, and why tracking was lost.
+- **Developer view:** add `?debug=1` to the URL, or open the ☰ menu and tap *Developer view*. It shows detector boxes, tracking points (green = found by the detector, orange = found by feature matching), the raw and smoothed outlines, frame rates, lock status, feature-match counts, and why tracking was lost.
 - **Record:** in the developer view, tap **⏺ Record** during a hunt (up to 30 s). You get the camera clip plus a `.json` with the case setup and a frame-by-frame tracking log, ready to share.
 - **Replay:** open the page with `?replay=1`, choose the clip and its `.json` together, and the game runs on the recording as if it were the camera. That makes problems repeatable and fixes measurable.
 

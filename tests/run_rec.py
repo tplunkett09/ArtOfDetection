@@ -6,7 +6,7 @@ async def main():
         b = await p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-video-capture=/tmp/trk/scene.y4m'])
         ctx = await b.new_context(viewport={'width':640,'height':360}, permissions=['camera'], accept_downloads=True)
         pg = await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.route('**/@mediapipe/**', lambda r: r.abort())
+        await pg.route('**/*mediapipe*/**', lambda r: r.abort())
         await pg.route('**/tfjs@*/**', lambda r: r.fulfill(body='', content_type='text/javascript'))
         await pg.route('**/coco-ssd@*/**', lambda r: r.fulfill(body=STUB, content_type='text/javascript'))
         await pg.goto('http://localhost:8765/index.html?debug=1')
@@ -31,7 +31,7 @@ async def main():
         # ---- replay in a fresh page with no camera
         ctx2 = await b.new_context(viewport={'width':640,'height':360})
         pg2 = await ctx2.new_page(); pg2.on('pageerror', lambda e: errs.append('replay:'+str(e)))
-        await pg2.route('**/@mediapipe/**', lambda r: r.abort())
+        await pg2.route('**/*mediapipe*/**', lambda r: r.abort())
         await pg2.route('**/tfjs@*/**', lambda r: r.fulfill(body='', content_type='text/javascript'))
         await pg2.route('**/coco-ssd@*/**', lambda r: r.fulfill(body=STUB, content_type='text/javascript'))
         await pg2.goto('http://localhost:8765/index.html?replay=1&debug=1')

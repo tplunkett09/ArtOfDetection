@@ -29,9 +29,10 @@ async def main():
         ctx = await b.new_context(viewport={'width':640,'height':360}, permissions=['camera'])
         pg = await ctx.new_page()
         if MODE=='mp':
-            await pg.route('**/@mediapipe/tasks-vision@*/vision_bundle.mjs', lambda r: r.fulfill(body=open('/tmp/trk/mp_stub.mjs').read(), content_type='text/javascript'))
+            await pg.route('**/storage.googleapis.com/**', lambda r: r.fulfill(body=b'\0\0\0\0TFL3'+b'\0'*200000, content_type='application/octet-stream', headers={'access-control-allow-origin':'*'}))
+            await pg.route('**/*mediapipe*/vision_bundle.mjs', lambda r: r.fulfill(body=open('/tmp/trk/mp_stub.mjs').read(), content_type='text/javascript'))
         else:
-            await pg.route('**/@mediapipe/**', lambda r: r.abort())
+            await pg.route('**/*mediapipe*/**', lambda r: r.abort())
         await pg.route('**/tfjs@*/**', lambda r: r.fulfill(body='', content_type='text/javascript'))
         await pg.route('**/coco-ssd@*/**', lambda r: r.fulfill(body=STUB, content_type='text/javascript'))
         await pg.goto(URL)

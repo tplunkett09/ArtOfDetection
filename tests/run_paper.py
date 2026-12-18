@@ -6,7 +6,7 @@ async def main():
         b = await p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-video-capture=/tmp/trk/paper.y4m'])
         ctx = await b.new_context(viewport={'width':640,'height':360}, permissions=['camera'])
         pg = await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.route('**/@mediapipe/**', lambda r: r.abort())
+        await pg.route('**/*mediapipe*/**', lambda r: r.abort())
         await pg.route('**/tfjs@*/**', lambda r: r.fulfill(body='', content_type='text/javascript'))
         await pg.route('**/coco-ssd@*/**', lambda r: r.fulfill(body=STUB, content_type='text/javascript'))
         await pg.goto(URL)

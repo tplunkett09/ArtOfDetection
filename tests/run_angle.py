@@ -7,7 +7,7 @@ async def main():
         ctx = await b.new_context(viewport={'width':640,'height':360}, permissions=['camera'])
         pg = await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append('console:'+m.text) if m.type=='error' else None)
-        await pg.route('**/@mediapipe/**', lambda r: r.abort())
+        await pg.route('**/*mediapipe*/**', lambda r: r.abort())
         await pg.route('**/tfjs@*/**', lambda r: r.fulfill(body='', content_type='text/javascript'))
         await pg.route('**/coco-ssd@*/**', lambda r: r.fulfill(body=STUB, content_type='text/javascript'))
         await pg.goto('http://localhost:8765/index.html')

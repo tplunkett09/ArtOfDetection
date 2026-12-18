@@ -309,6 +309,7 @@
   #dbg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
   #dbgPanel{position:fixed;left:calc(6px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));z-index:16;display:none;
     max-width:min(94vw,420px);background:rgba(0,0,0,.72);border:1px solid rgba(46,213,115,.5);border-radius:8px;padding:6px 8px}
+  #dbgPanel{pointer-events:none} #dbgPanel .dbgBtns{pointer-events:auto}
   #dbgText{margin:0;font:10.5px/1.35 ui-monospace,Menlo,monospace;color:#c8f7d8;white-space:pre-wrap}
   .dbgBtns{display:flex;gap:6px;margin-top:6px}
   .dbgBtns button{flex:1;padding:7px;border-radius:6px;background:#1d2b22;color:#c8f7d8;font-size:12px;font-weight:700;border:1px solid rgba(46,213,115,.4)}
@@ -558,6 +559,13 @@ function openMenu(confirming){
       <button class="sheetbtn" style="background:var(--red)" onclick="restartCase()">Yes, start over</button>
       <button class="sheetbtn alt" onclick="openMenu()">Cancel</button></div>`;
   else html += `<button class="sheetbtn alt" onclick="openMenu(true)">⟲ Start the case over</button>`;
+  if(!practice){
+    html += `<h4>Detective's lens</h4><p style="font-size:14px;margin:4px 0">${detInfo.better ? '✅ Sharper lens on' : '⚠️ Using the basic lens'} <small style="color:#6b5c45">(${detInfo.name || 'not loaded'})</small></p>`;
+    if(!detInfo.better){
+      if(detInfo.problems.length) html += `<p style="font-size:12px;color:#6b5c45;margin:4px 0;word-break:break-word">Why: ${detInfo.problems.map(p => p.replace(/</g, '&lt;')).join('<br>')}</p>`;
+      html += `<button class="sheetbtn alt" onclick="retryBetterLens()">🔄 Try the sharper lens again</button>`;
+    }
+  }
   html += `<button class="sheetbtn alt" onclick="save();location.reload()">🏠 Title screen</button>
     <p class="tip" style="font-size:12px;color:#6b5c45;text-align:center;margin-top:12px">Your progress is saved on this phone, so you can leave and come back.</p>
     <button class="sheetbtn alt" style="border-style:dashed;opacity:.75" onclick="setDebug(!dbg.on);closeSheet()">🐞 Developer view: ${dbg.on ? 'on' : 'off'}</button>`;
@@ -581,6 +589,7 @@ async function begin(isPractice){
   model = await loadDetector();
   if(!model){ $('loadMsg').innerHTML = 'Couldn\'t load the lens. Check your internet connection.<br><br><button class="bigbtn" style="margin-top:0" onclick="location.reload()">Retry</button>'; return; }
   $('loading').style.display = 'none';
+  if(!detInfo.better && !/det=coco/.test(location.search)) toast('Using the basic lens<br><small>☰ Menu shows why</small>');
   enterPhase();
 }
 
@@ -589,35 +598,105 @@ async function begin(isPractice){
    better at angles). Backup: TensorFlow COCO-SSD. Both answer in the same shape:
    [{ class, score, bbox:[x, y, w, h] }]
    ====================================================================== */
-const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const MP_MODELS = ['efficientdet_lite2', 'efficientdet_lite0'].map(m => `https://storage.googleapis.com/mediapipe-models/object_detector/${m}/float16/1/${m}.tflite`);
 function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
-async function loadDetector(){
-  if(!/det=coco/.test(location.search)){
+const MP_SOURCES = ['lib/mediapipe', 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14'];
+const MP_MODELS = ['efficientdet_lite2', 'efficientdet_lite0'].map(m => `https://storage.googleapis.com/mediapipe-models/object_detector/${m}/float16/1/${m}.tflite`);
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let detInfo = { name:'', better:false, problems:[] };
+function withTimeout(p, ms, what){ return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ' took too long')), ms))]); }
+function detMsg(t){ const el = $('loadMsg'); if(el && $('loading').style.display !== 'none') el.innerHTML = t; }
+function shortErr(e){ return String((e && e.message) || e).split('\n')[0].replace(/^Error:\s*/, '').replace(/; Initialize was not ok.*$/, '').slice(0, 140); }
+
+/* Download a model once (with progress) and keep it on the phone for next time. */
+async function fetchModel(url, label){
+  let cache = null;
+  try{ cache = await caches.open('aod-models-v1'); const hit = await cache.match(url); if(hit){ const b = new Uint8Array(await hit.arrayBuffer()); if(isTflite(b)) return b; await cache.delete(url); } }catch(e){}
+  const res = await withTimeout(fetch(url, { mode:'cors' }), 20000, 'Reaching the model server');
+  if(!res.ok) throw new Error('model download failed (HTTP ' + res.status + ')');
+  const total = +res.headers.get('content-length') || 0, parts = []; let got = 0;
+  if(res.body && res.body.getReader){
+    const rd = res.body.getReader(), t0 = Date.now();
+    for(;;){
+      const { done, value } = await withTimeout(rd.read(), 20000, 'Downloading the model');
+      if(done) break; parts.push(value); got += value.length;
+      detMsg(`Downloading the sharper lens (${label})… ${total ? Math.round(got / total * 100) + '%' : (got / 1e6).toFixed(1) + ' MB'}<br><small style="color:#8a7f6b">Only the first time. It's saved on this phone after.</small>`);
+      if(Date.now() - t0 > 90000) throw new Error('model download too slow');
+    }
+  } else parts.push(new Uint8Array(await res.arrayBuffer()));
+  const buf = new Uint8Array(got || parts[0].length); let o = 0; for(const p of parts){ buf.set(p, o); o += p.length; }
+  if(!isTflite(buf)) throw new Error('the download was not a model file (' + buf.length + ' bytes)');
+  try{ if(cache) await cache.put(url, new Response(buf, { headers:{ 'content-type':'application/octet-stream' } })); }catch(e){}
+  return buf;
+}
+
+function isTflite(b){ return b && b.length > 100000 && String.fromCharCode(b[4], b[5], b[6], b[7]) === 'TFL3'; }
+async function forgetModel(url){ try{ await (await caches.open('aod-models-v1')).delete(url); }catch(e){} }
+async function loadMediaPipe(){
+  let mp = null, files = null;
+  for(const src of MP_SOURCES){
     try{
-      const mp = await import(MP + '/vision_bundle.mjs');
-      const files = await mp.FilesetResolver.forVisionTasks(MP + '/wasm');
-      for(const url of MP_MODELS) for(const delegate of ['GPU', 'CPU']){
-        try{
-          const od = await mp.ObjectDetector.createFromOptions(files, { baseOptions:{ modelAssetPath:url, delegate }, runningMode:'IMAGE', scoreThreshold:.25, maxResults:25 });
-          const label = url.match(/(efficientdet_lite\d)/)[1] + ' · ' + delegate;
-          return { name:'EfficientDet ' + label, detect: async (src, maxN, minScore) => {
-            const t = performance.now(), r = od.detect(src); dbg.detMs = performance.now() - t;
-            return (r.detections || []).map(d => ({ class:d.categories[0].categoryName, score:d.categories[0].score,
-              bbox:[d.boundingBox.originX, d.boundingBox.originY, d.boundingBox.width, d.boundingBox.height] }))
-              .filter(d => d.score >= minScore).slice(0, maxN);
-          } };
-        }catch(e){ console.log('detector option failed', url, delegate, e); }
-      }
-    }catch(e){ console.log('MediaPipe unavailable, using COCO-SSD', e); }
+      detMsg('Loading the sharper lens…');
+      mp = await withTimeout(import(new URL(src + '/vision_bundle.mjs', location.href).href), 30000, 'Loading MediaPipe');
+      files = await withTimeout(mp.FilesetResolver.forVisionTasks(new URL(src + '/wasm', location.href).href), 30000, 'Loading MediaPipe engine');
+      break;
+    }catch(e){ detInfo.problems.push((src.startsWith('lib') ? 'built-in copy' : 'CDN copy') + ': ' + shortErr(e)); mp = null; }
   }
-  try{
-    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
-    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
-    let m, name = 'COCO-SSD mobilenet_v2';
-    try{ m = await cocoSsd.load({ base:'mobilenet_v2' }); }catch(e){ m = await cocoSsd.load({ base:'lite_mobilenet_v2' }); name = 'COCO-SSD lite'; }
-    return { name, detect: async (src, maxN, minScore) => { const t = performance.now(), r = await m.detect(src, maxN, minScore); dbg.detMs = performance.now() - t; return r; } };
-  }catch(e){ console.log(e); return null; }
+  if(!mp) return null;
+  // iPhone/iPad: the graphics-chip mode is unreliable in Safari (can hang or find nothing), so try the processor first.
+  const delegates = IOS ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
+  const probe = document.createElement('canvas'); probe.width = 320; probe.height = 240;
+  const pc = probe.getContext('2d'); pc.fillStyle = '#777'; pc.fillRect(0, 0, 320, 240);
+  for(const url of MP_MODELS){
+    const tag = url.match(/(efficientdet_lite\d)/)[1];
+    let bytes;
+    try{ bytes = await fetchModel(url, tag.replace('efficientdet_', '')); }
+    catch(e){ detInfo.problems.push(tag + ': ' + shortErr(e)); continue; }
+    for(const delegate of delegates){
+      try{
+        detMsg('Starting the sharper lens…');
+        const od = await withTimeout(mp.ObjectDetector.createFromOptions(files, { baseOptions:{ modelAssetBuffer:bytes, delegate },
+          runningMode:'IMAGE', scoreThreshold:.25, maxResults:25 }), 15000, 'Starting ' + delegate + ' mode');
+        od.detect(probe);                                   // must run once without throwing
+        const label = tag + ' · ' + delegate;
+        detInfo.better = true;
+        return { name:'EfficientDet ' + label, detect: async (src, maxN, minScore) => {
+          const t = performance.now(), r = od.detect(src); dbg.detMs = performance.now() - t;
+          return (r.detections || []).map(d => ({ class:d.categories[0].categoryName, score:d.categories[0].score,
+            bbox:[d.boundingBox.originX, d.boundingBox.originY, d.boundingBox.width, d.boundingBox.height] }))
+            .filter(d => d.score >= minScore).slice(0, maxN);
+        } };
+      }catch(e){ detInfo.problems.push(tag + ' ' + delegate + ': ' + shortErr(e)); console.log('detector option failed', tag, delegate, e); }
+    }
+    forgetModel(url);                                       // never keep a model that wouldn't start
+  }
+  return null;
+}
+
+async function loadDetector(){
+  detInfo = { name:'', better:false, problems:[] };
+  let m = null;
+  if(!/det=coco/.test(location.search)){
+    try{ m = await loadMediaPipe(); }catch(e){ detInfo.problems.push(shortErr(e)); }
+  } else detInfo.problems.push('basic detector forced by ?det=coco');
+  if(!m){
+    try{
+      detMsg('Loading the basic lens…');
+      await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+      let cm, name = 'COCO-SSD mobilenet_v2';
+      try{ cm = await cocoSsd.load({ base:'mobilenet_v2' }); }catch(e){ cm = await cocoSsd.load({ base:'lite_mobilenet_v2' }); name = 'COCO-SSD lite'; }
+      m = { name, detect: async (src, maxN, minScore) => { const t = performance.now(), r = await cm.detect(src, maxN, minScore); dbg.detMs = performance.now() - t; return r; } };
+    }catch(e){ console.log(e); detInfo.problems.push('basic lens: ' + shortErr(e)); return null; }
+  }
+  detInfo.name = m.name;
+  if(typeof logEvent === 'function') logEvent('lens: ' + m.name + (detInfo.better || !detInfo.problems.length ? '' : ' (sharper lens failed, see ☰ menu)'));
+  return m;
+}
+async function retryBetterLens(){
+  openSheet(`<div class="kicker">Detective's lens</div><h2 class="serif">Trying the sharper lens…</h2><p id="retryMsg">This can take a moment.</p>`);
+  const m = await loadDetector();
+  if(m) model = m;
+  openMenu();
 }
 function enterPhase(){
   if(CASE.props.some(p => !state.cast[p.id])){ state.areas = []; state.cast = {}; phase = 'snap'; startSnaps(); }
@@ -1667,7 +1746,7 @@ function finishRecording(){
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const session = { version:1, created:new Date().toISOString(), userAgent:navigator.userAgent,
     screen:{ w:innerWidth, h:innerHeight, dpr:devicePixelRatio || 1 }, video:{ w:video.videoWidth, h:video.videoHeight },
-    lens: lenses[lensIdx] ? lenses[lensIdx].label : null, zoom:dz, detector: model ? model.name : null,
+    lens: lenses[lensIdx] ? lenses[lensIdx].label : null, zoom:dz, detector: model ? model.name : null, detectorProblems: detInfo.problems,
     state, log: rec.log, events: rec.events };
   rec.files = [ new File([new Blob(rec.chunks, { type })], `aod-session-${stamp}.${ext}`, { type }),
                 new File([JSON.stringify(session)], `aod-session-${stamp}.json`, { type:'application/json' }) ];
