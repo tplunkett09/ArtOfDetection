@@ -740,14 +740,50 @@ function updateSnapUI(){
   else if(!enough) setStatus(`${n} area${n > 1 ? 's' : ''} saved. Still need: <b>${missing.join('</b>, <b>') || 'a bit more'}</b>.`);
   else setStatus(full ? `${n} areas saved. Ready when you are!` : `${n} area${n > 1 ? 's' : ''} saved. Snap more, or start the case.`);
   m.classList.add('high'); $('status').classList.add('snap');
+  const canPoint = !enough && n >= 1 && missingIds.length && snapStills.some(Boolean);
   if(enough && (n >= 2 || full)){ m.style.display = 'block'; m.textContent = '🕵️ Hide the evidence & start'; m.onclick = manualDefault; }
+  else if(canPoint && (n >= 2 || full)){ const p = PROP[missingIds[0]]; m.style.display = 'block'; m.textContent = '👆 Point out ' + shortNeed(p); m.onclick = () => pointItOut(p.id); }
   else if(full){ m.style.display = 'block'; m.textContent = '↺ Clear photos & try again'; m.onclick = clearSnaps; }
   else m.style.display = 'none';
   $('shutter').style.display = full ? 'none' : 'block';
 }
 function canBuild(){ return !!assign(true); }
+function shortNeed(p){ return { window:'a screen', mug:'something to drink from', stand:'a plant, clock or vase', seat:'somewhere to sit' }[p.id] || 'it'; }
+// When the detector misses something (a matte-black tumbler), the player taps it in one of their photos.
+function pointItOut(pid){
+  const p = PROP[pid];
+  let html = `<div class="kicker">Point it out</div><h2 class="serif">👆 Where's ${shortNeed(p)}?</h2>
+    <p>The lens couldn't recognize it on its own. Tap it in one of your photos and I'll remember it by its look and what's around it.</p>`;
+  snapStills.forEach((s, i) => { if(s) html += `<p style="margin:14px 0 4px"><b>Area ${i+1}</b></p><img class="pointimg" data-i="${i}" src="${crop(s, [0, 0, s.width, s.height], 900).toDataURL('image/jpeg', .75)}" style="width:100%;border-radius:8px;cursor:crosshair;display:block">`; });
+  html += `<button class="sheetbtn alt" onclick="closeSheet()">Cancel</button><button class="sheetbtn alt" onclick="closeSheet();clearSnaps()">↺ Clear photos instead</button>`;
+  openSheet(html);
+  document.querySelectorAll('.pointimg').forEach(img => img.onclick = e => {
+    const r = img.getBoundingClientRect(); pointAt(+img.dataset.i, (e.clientX - r.left)/r.width, (e.clientY - r.top)/r.height, pid);
+  });
+}
+async function pointAt(areaIdx, fx, fy, pid){
+  const still = snapStills[areaIdx], W = still.width, H = still.height, px = fx*W, py = fy*H, p = PROP[pid];
+  $('analyzing').classList.add('on'); $('anaMsg').textContent = 'Looking at that spot…';
+  let box = null, cls = p.classes[0];
+  try{                                                        // ask the detector again around the tap, very gently
+    const S = Math.min(W, H)*.5, sx = Math.max(0, Math.min(W - S, px - S/2)), sy = Math.max(0, Math.min(H - S, py - S/2));
+    const c = document.createElement('canvas'); c.width = 640; c.height = 640; c.getContext('2d').drawImage(still, sx, sy, S, S, 0, 0, 640, 640);
+    const k = S/640, hit = (await model.detect(c, 30, .1)).map(d => ({ ...d, bbox:[sx + d.bbox[0]*k, sy + d.bbox[1]*k, d.bbox[2]*k, d.bbox[3]*k] }))
+      .filter(d => d.class !== 'person' && px >= d.bbox[0] && px <= d.bbox[0] + d.bbox[2] && py >= d.bbox[1] && py <= d.bbox[1] + d.bbox[3] && d.bbox[2]*d.bbox[3] < W*H*.25)
+      .sort((a, b) => (a.bbox[2]*a.bbox[3]) - (b.bbox[2]*b.bbox[3]));
+    if(hit.length){ box = hit[0].bbox; if(p.classes.includes(hit[0].class)) cls = hit[0].class; }
+  }catch(e){ console.log(e); }
+  if(!box){ const s = Math.min(W, H)*.22; box = [Math.max(0, px - s/2), Math.max(0, py - s*.6), s, s*1.2]; }
+  box[2] = Math.min(box[2], W - box[0]); box[3] = Math.min(box[3], H - box[1]);
+  let feat = null; try{ feat = itemFeatures(still, box, cls); }catch(e){}
+  const pad = [Math.max(0, box[0] - box[2]*.1), Math.max(0, box[1] - box[3]*.1), Math.min(W, box[2]*1.2), Math.min(H, box[3]*1.2)];
+  candidates.push({ area:areaIdx, cls, label:LABEL[cls] || 'item', score:.6, manual:true, pos:[+((box[0]+box[2]/2)/W).toFixed(3), +((box[1]+box[3]/2)/H).toFixed(3)],
+    img: crop(still, pad, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, box), feat });
+  $('analyzing').classList.remove('on'); closeSheet(); toast('Got it 👍'); logEvent('pointed out ' + cls + ' in area ' + (areaIdx + 1));
+  updateSnapUI();
+}
 function landscape(){ return innerWidth > innerHeight; }
-function clearSnaps(){ state.areas = []; state.cast = {}; candidates = []; save(); $('areas').innerHTML = ''; $('manual').onclick = manualDefault; updateSnapUI(); }
+function clearSnaps(){ state.areas = []; state.cast = {}; candidates = []; snapStills = []; save(); $('areas').innerHTML = ''; $('manual').onclick = manualDefault; updateSnapUI(); }
 addEventListener('resize', () => { if(phase === 'snap') updateSnapUI(); });
 
 $('shutter').onclick = async () => {
@@ -767,6 +803,7 @@ $('shutter').onclick = async () => {
       still.getContext('2d').drawImage(video, vr[0], vr[1], vr[2], vr[3], 0, 0, still.width, still.height);
       thumb = crop(still, [0, 0, still.width, still.height], 240).toDataURL('image/jpeg', .6);
       gist = gistOf(still, [0, 0, still.width, still.height]);
+      snapStills[idx] = still;
       found = await studyStill(still, idx);
     }
   }catch(e){ console.log(e); }
@@ -788,15 +825,15 @@ async function studyStill(still, areaIdx){
     const c = document.createElement('canvas'); const sc = Math.min(1, 960 / Math.max(sw, sh));
     c.width = Math.round(sw*sc); c.height = Math.round(sh*sc);
     c.getContext('2d').drawImage(still, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    const preds = await model.detect(c, 20, .45);
+    const preds = await model.detect(c, 25, .3);
     preds.forEach(p => { if(p.class === 'person') return;
       const d = { cls:p.class, score:p.score, bbox:[sx + p.bbox[0]/sc, sy + p.bbox[1]/sc, p.bbox[2]/sc, p.bbox[3]/sc] };
       rawAll.push(d); if(LABEL[p.class]) raw.push(d); });
   };
-  $('anaMsg').textContent = 'Studying this area… (1/5)';
-  await run(0, 0, W, H);
-  const tw = W*.6, th = H*.6, spots = [[0,0],[W-tw,0],[0,H-th],[W-tw,H-th]];
-  for(let i = 0; i < spots.length; i++){ $('anaMsg').textContent = `Looking closer… (${i+2}/5)`; await run(spots[i][0], spots[i][1], tw, th); }
+  const spots = [[0, 0, W, H]];
+  for(const [fx, fy] of [[0,0],[.4,0],[0,.4],[.4,.4]]) spots.push([W*fx, H*fy, W*.6, H*.6]);            // 4 views at 1.7× zoom
+  for(let gy = 0; gy < 3; gy++) for(let gx = 0; gx < 3; gx++) spots.push([W*gx*.275, H*gy*.275, W*.45, H*.45]);   // 9 views at 2.2× zoom, for small things
+  for(let i = 0; i < spots.length; i++){ $('anaMsg').textContent = (i ? 'Looking closer… ' : 'Studying this area… ') + `(${i+1}/${spots.length})`; await run(...spots[i]); }
   // merge overlapping detections of the same thing; count how many passes agreed
   const groups = [];
   raw.sort((a,b) => b.score - a.score).forEach(d => {
@@ -811,7 +848,8 @@ async function studyStill(still, areaIdx){
   });
   lastLandmarks = lmGroups.filter(g => g.votes >= 2 || g.best >= .5)
     .map(g => ({ c:g.cls, x:+((g.bbox[0] + g.bbox[2]/2)/W).toFixed(3), y:+((g.bbox[1] + g.bbox[3]/2)/H).toFixed(3) }));
-  const keep = groups.filter(g => (g.votes >= 2 || g.best >= .55) && (g.bbox[2]*g.bbox[3]) / (W*H) > .008);
+  const DRINK = ['cup','bottle','wine glass','vase','bowl'];        // small and often borderline: accept them a little more easily
+  const keep = groups.filter(g => (DRINK.includes(g.cls) ? (g.votes >= 2 || g.best >= .35) : ((g.votes >= 2 && g.best >= .4) || g.best >= .55)) && (g.bbox[2]*g.bbox[3]) / (W*H) > .006);
   keep.forEach(g => { if(g.cls === 'dining table'){ const s = deskSpot(still, g.bbox, keep.filter(o => o !== g).map(o => o.bbox)); if(s) g.bbox = s; else g.drop = true; } });
   return keep.filter(g => !g.drop).map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
@@ -845,7 +883,7 @@ function inside(a, b){                                         // how much of bo
 }
 // Secretly match props to real items. Each prop only goes on a sensible kind of object;
 // the prop with the fewest options picks first; items are spread across areas.
-let missing = [];
+let missing = [], missingIds = [], snapStills = [];
 function assign(dry){
   const pool = candidates.slice().sort((a,b) => b.score - a.score), used = new Set(), areaUse = {}, cast = {}, chosen = [];
   const key = c => c.area + ':' + c.cls;
@@ -854,7 +892,7 @@ function assign(dry){
   const clash = c => chosen.some(x => x === c || sameThing(c, x));
   const options = p => pool.filter(c => p.classes.includes(c.cls));
   const order = CASE.props.slice().sort((a, b) => options(a).length - options(b).length);
-  missing = CASE.props.filter(p => !options(p).length).map(p => p.need);
+  missing = CASE.props.filter(p => !options(p).length).map(p => p.need); missingIds = CASE.props.filter(p => !options(p).length).map(p => p.id);
   for(const p of order){
     let best = null, bestS = -1e9;
     options(p).forEach(c => {
@@ -864,11 +902,11 @@ function assign(dry){
       const s = c.score - rank*.12 - (areaUse[c.area] || 0)*.25 + detail;      // prefer a fresh area each time
       if(s > bestS){ best = c; bestS = s; }
     });
-    if(!best){ if(!missing.includes(p.need)) missing.push('one more ' + p.need.replace(/^(a|an|something) /, m => m === 'something ' ? 'thing ' : '')); return null; }
+    if(!best){ if(!missing.includes(p.need)) missing.push('one more ' + p.need.replace(/^(a|an|something) /, m => m === 'something ' ? 'thing ' : '')); if(!missingIds.includes(p.id)) missingIds.push(p.id); return null; }
     used.add(key(best)); chosen.push(best); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
-    cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat, pos:best.pos };
+    cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat, pos:best.pos, manual:!!best.manual };
   }
-  missing = [];
+  missing = []; missingIds = [];
   if(!dry){ state.cast = cast; }
   return cast;
 }
@@ -1046,27 +1084,32 @@ function featuresOf(g, maxN){
 const toB64 = u8 => { let s = ''; for(let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
 const fromB64 = s => { const b = atob(s), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 // the item's details at three sizes, so it can be matched from near or far
+// The item's details, saved at the sizes it will actually appear in the live camera frame
+// (feature matching only works across about 1.5x size difference).
+const FRAME_WIDTHS = [480, 760];                               // the live frame is matched at these two resolutions
 function itemFeatures(src, bb, cls){
   if(!hasFlow()) return null;
+  const SW = src.width || src.videoWidth, SH = src.height || src.videoHeight;
   const inset = ['tv','laptop','refrigerator'].includes(cls) ? 0 : .18;
   const b = [bb[0] + bb[2]*inset, bb[1] + bb[3]*inset, bb[2]*(1-2*inset), bb[3]*(1-2*inset)];
-  const out = [], big = Math.max(b[2], b[3]);
-  for(const S of [110, 180, 280]){
-    if(S > big*1.6 && out.length) continue;                    // don't blow a small crop up too much
-    const ow = Math.round(b[2]*S/big), oh = Math.round(b[3]*S/big); if(ow < 60 || oh < 60) continue;
+  const out = [], big = Math.max(b[2], b[3]), inFrame = big * FRAME_WIDTHS[0] / SW;   // its size in the smaller live frame
+  const sizes = [...new Set([.8, 1.15, 1.6, 2.3].map(k => Math.round(Math.max(64, Math.min(big*1.5, inFrame*k)))))];
+  for(const S of sizes){
+    const ow = Math.round(b[2]*S/big), oh = Math.round(b[3]*S/big); if(ow < 50 || oh < 50) continue;
     const g = grayFrom(src, b[0], b[1], b[2], b[3], ow), f = featuresOf(g, 130);
-    if(f.pts.length < 14) continue;
+    if(f.pts.length < 12) continue;
     const ex = g.cols*inset/(1-2*inset), ey = g.rows*inset/(1-2*inset);
     out.push({ w:g.cols, h:g.rows, item:[-ex, -ey, g.cols + 2*ex, g.rows + 2*ey], p:f.pts.flatMap(k => [Math.round(k.x), Math.round(k.y)]), d:toB64(f.desc) });
   }
   // the neighbourhood: the item plus what's right around it (about 3x its size). Plenty of detail even when
   // the item itself is plain (a dark tumbler), and nearby things move together as you walk around.
-  const SW = src.width || src.videoWidth, SH = src.height || src.videoHeight;
   const nx0 = Math.max(0, bb[0] - bb[2]*.8), ny0 = Math.max(0, bb[1] - bb[3]*.5), nx1 = Math.min(SW, bb[0] + bb[2]*1.8), ny1 = Math.min(SH, bb[1] + bb[3]*1.5);
-  const nw = nx1 - nx0, nh = ny1 - ny0, S = 300, sc = S / Math.max(nw, nh);
-  if(!['tv','laptop','refrigerator'].includes(cls) && nw*sc >= 80 && nh*sc >= 80){   // screens have plenty of detail of their own
-    const g = grayFrom(src, nx0, ny0, nw, nh, Math.round(nw*sc)), f = featuresOf(g, 220), k = g.cols / nw;
-    if(f.pts.length >= 30) out.push({ w:g.cols, h:g.rows, ctx:true, item:[(bb[0]-nx0)*k, (bb[1]-ny0)*k, bb[2]*k, bb[3]*k],
+  const nw = nx1 - nx0, nh = ny1 - ny0, nIn = Math.max(nw, nh) * FRAME_WIDTHS[0] / SW;
+  if(!['tv','laptop','refrigerator'].includes(cls)) for(const k of [1, 1.6]){   // screens have plenty of detail of their own
+    const S = Math.max(110, Math.min(Math.max(nw, nh)*1.5, nIn*k)), sc = S / Math.max(nw, nh);
+    if(nw*sc < 80 || nh*sc < 80) continue;
+    const g = grayFrom(src, nx0, ny0, nw, nh, Math.round(nw*sc)), f = featuresOf(g, 220), kk = g.cols / nw;
+    if(f.pts.length >= 24) out.push({ w:g.cols, h:g.rows, ctx:true, item:[(bb[0]-nx0)*kk, (bb[1]-ny0)*kk, bb[2]*kk, bb[3]*kk],
       p:f.pts.flatMap(q => [Math.round(q.x), Math.round(q.y)]), d:toB64(f.desc) });
   }
   return out.length ? out : null;
@@ -1080,13 +1123,14 @@ function orbFind(pid, checkOnly){
   if(!detCan) detCan = document.createElement('canvas');
   detCan.width = vw; detCan.height = vh; detCan.getContext('2d').drawImage(video, 0, 0);
   grabGray(snapPyr, detCan); snapReady = true;
-  const g = grayFrom(detCan, 0, 0, vw, vh, OW), fr = featuresOf(g, 500);
-  if(fr.pts.length < 20) return false;
-  const B = new Uint32Array(fr.desc.buffer, fr.desc.byteOffset, fr.pts.length*8), nb = fr.pts.length;
+  const frames = FRAME_WIDTHS.map(fw => { const g = grayFrom(detCan, 0, 0, vw, vh, fw), f = featuresOf(g, fw > 600 ? 700 : 500);
+    return { fw, pts:f.pts, B:new Uint32Array(f.desc.buffer, f.desc.byteOffset, f.pts.length*8), nb:f.pts.length }; }).filter(f => f.nb >= 20);
+  if(!frames.length) return false;
   if(!oModel){ oModel = new jsfeat.matrix_t(3, 3, jsfeat.F32_t | jsfeat.C1_t); oKernel = new jsfeat.motion_model.homography2d();
     oParams = new jsfeat.ransac_params_t(4, 4, .6, .995); oMask = new jsfeat.matrix_t(400, 1, jsfeat.U8_t | jsfeat.C1_t); }
   let best = null, mMax = 0; const tOrb = performance.now();
-  for(const s of cast.feat){
+  for(const fr of frames) for(const s of cast.feat){
+    const B = fr.B, nb = fr.nb;
     if(!s._A){ const u = fromB64(s.d); Object.defineProperty(s, '_A', { value:new Uint32Array(u.buffer, 0, u.length/4), enumerable:false }); }
     const A = s._A, na = A.length/8, from = [], to = [];
     for(let i = 0; i < na; i++){
@@ -1103,11 +1147,11 @@ function orbFind(pid, checkOnly){
     let inl = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for(let i = 0; i < from.length; i++) if(oMask.data[i]){ inl++; const f = from[i]; x0 = Math.min(x0, f.x); y0 = Math.min(y0, f.y); x1 = Math.max(x1, f.x); y1 = Math.max(y1, f.y); }
     if((x1 - x0)*(y1 - y0) < .2*s.w*s.h) continue;            // agreeing points must cover a good part of the item
-    if(inl >= 13 && inl/from.length > .3 && (!best || inl > best.inl)) best = { inl, H:Array.from(oModel.data.slice(0, 9)), s };
+    if(inl >= 13 && inl/from.length > .3 && (!best || inl > best.inl)) best = { inl, H:Array.from(oModel.data.slice(0, 9)), s, fw:fr.fw };
   }
   dbg.orb = { matches:mMax, inl: best ? best.inl : 0, ok:false, ms: performance.now() - tOrb };
   if(!best) return false;
-  const sc = TW / OW, s = best.s;
+  const sc = TW / best.fw, s = best.s;
   let it = s.item;                                             // where the whole item sits in this set's picture
   if(!it){ const ins = s.inset || 0, ex = s.w*ins/(1-2*ins), ey = s.h*ins/(1-2*ins); it = [-ex, -ey, s.w + 2*ex, s.h + 2*ey]; }
   const q = [[it[0], it[1]], [it[0]+it[2], it[1]], [it[0]+it[2], it[1]+it[3]], [it[0], it[1]+it[3]]].map(c => { const t = applyH(best.H, c[0], c[1]); return [t[0]*sc, t[1]*sc]; });
@@ -1122,7 +1166,8 @@ function orbFind(pid, checkOnly){
   if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3){ dbg.orb.why = 'colours differ'; return false; }      // colours must roughly agree too
   if(!checkOnly && PROP[pid].fit !== 'fill'){                  // rounded things (cup, plant, couch): the detector must agree an object is there
     const recent = Date.now() - (dbg.predsAt || 0) < 1500 ? dbg.predsAll || [] : [];
-    if(!recent.some(pr => sameKind(pr.class, cast.cls) && (iou(pr.bbox, vb) > .25 || (cast.cls === 'dining table' && inside(vb, pr.bbox) > .7)))){ dbg.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
+    if(cast.manual){ const ev = areaEvidence(pid); if(ev && !ev.ok){ dbg.orb.why = 'not in its area'; return false; } }
+    else if(!recent.some(pr => sameKind(pr.class, cast.cls) && (iou(pr.bbox, vb) > .25 || (cast.cls === 'dining table' && inside(vb, pr.bbox) > .7)))){ dbg.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
   }
   if(checkOnly) return { q, cw: it[2], ch: it[3] };
   lockFlowQuad(pid, q, it[2], it[3]); flow[pid].viaOrb = true; dbg.orb.ok = true; logEvent('found ' + pid + ' by ' + (s.ctx ? 'its surroundings' : 'its details') + ' (' + best.inl + ' agree)');
@@ -1379,6 +1424,7 @@ async function tickLens(){
   const preds = await model.detect(src, 15, .35); dbg.preds = preds.filter(p => LABEL[p.class]); dbg.predsAll = preds; dbg.predsAt = Date.now();
   recentDets.push({ t:Date.now(), preds }); recentDets = recentDets.filter(f => Date.now() - f.t < 1600);
   const ev = target ? areaEvidence(target) : null; dbg.area = ev;
+  if(target && state.cast[target].manual && flow[target].on && (!ev || ev.ok)) flow[target].lastConfirm = Date.now();   // pointed-out items stay while their area is in view
   const relaxed = elapsed() > 45000;
   watching.forEach(p => {
     const cast = state.cast[p.id], tr = track[p.id], F = flow[p.id];
