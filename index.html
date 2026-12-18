@@ -306,7 +306,7 @@
     #manual.high{bottom:auto !important}
   }
   /* ---------- developer view ---------- */
-  #dbg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
+  #devCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
   #dbgPanel{position:fixed;left:calc(6px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));z-index:16;display:none;
     max-width:min(94vw,420px);background:rgba(0,0,0,.72);border:1px solid rgba(46,213,115,.5);border-radius:8px;padding:6px 8px}
   #dbgPanel{pointer-events:none} #dbgPanel .dbgBtns{pointer-events:auto}
@@ -392,7 +392,7 @@
   <button class="bigbtn" id="inkBtn" style="display:none;max-width:420px;margin:30px auto 0">Bag the evidence</button></div>
 <div id="sheetWrap"><div id="sheet"></div></div>
 <div id="flash"></div>
-<canvas id="dbg"></canvas>
+<canvas id="devCanvas"></canvas>
 <div id="dbgPanel"><pre id="dbgText"></pre><div class="dbgBtns"><button id="recBtn">⏺ Record</button><button id="dbgClose">✕ Hide</button></div></div>
 <div id="toast"></div>
 <canvas id="sampler" width="64" height="48" style="display:none"></canvas>
@@ -568,7 +568,7 @@ function openMenu(confirming){
   }
   html += `<button class="sheetbtn alt" onclick="save();location.reload()">🏠 Title screen</button>
     <p class="tip" style="font-size:12px;color:#6b5c45;text-align:center;margin-top:12px">Your progress is saved on this phone, so you can leave and come back.</p>
-    <button class="sheetbtn alt" style="border-style:dashed;opacity:.75" onclick="setDebug(!dbg.on);closeSheet()">🐞 Developer view: ${dbg.on ? 'on' : 'off'}</button>`;
+    <button class="sheetbtn alt" style="border-style:dashed;opacity:.75" onclick="setDebug(!devView.on);closeSheet()">🐞 Developer view: ${devView.on ? 'on' : 'off'}</button>`;
   openSheet(html);
 }
 function restartCase(){ state = blank(); save(); location.reload(); }
@@ -660,7 +660,7 @@ async function loadMediaPipe(){
         const label = tag + ' · ' + delegate;
         detInfo.better = true;
         return { name:'EfficientDet ' + label, detect: async (src, maxN, minScore) => {
-          const t = performance.now(), r = od.detect(src); dbg.detMs = performance.now() - t;
+          const t = performance.now(), r = od.detect(src); devView.detMs = performance.now() - t;
           return (r.detections || []).map(d => ({ class:d.categories[0].categoryName, score:d.categories[0].score,
             bbox:[d.boundingBox.originX, d.boundingBox.originY, d.boundingBox.width, d.boundingBox.height] }))
             .filter(d => d.score >= minScore).slice(0, maxN);
@@ -685,7 +685,7 @@ async function loadDetector(){
       await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
       let cm, name = 'COCO-SSD mobilenet_v2';
       try{ cm = await cocoSsd.load({ base:'mobilenet_v2' }); }catch(e){ cm = await cocoSsd.load({ base:'lite_mobilenet_v2' }); name = 'COCO-SSD lite'; }
-      m = { name, detect: async (src, maxN, minScore) => { const t = performance.now(), r = await cm.detect(src, maxN, minScore); dbg.detMs = performance.now() - t; return r; } };
+      m = { name, detect: async (src, maxN, minScore) => { const t = performance.now(), r = await cm.detect(src, maxN, minScore); devView.detMs = performance.now() - t; return r; } };
     }catch(e){ console.log(e); detInfo.problems.push('basic lens: ' + shortErr(e)); return null; }
   }
   detInfo.name = m.name;
@@ -1267,7 +1267,7 @@ function orbFind(pid, checkOnly){
     if((x1 - x0)*(y1 - y0) < .2*s.w*s.h) continue;            // agreeing points must cover a good part of the item
     if(inl >= 13 && inl/from.length > .3 && (!best || inl > best.inl)) best = { inl, H:Array.from(oModel.data.slice(0, 9)), s, fw:fr.fw };
   }
-  dbg.orb = { matches:mMax, inl: best ? best.inl : 0, ok:false, ms: performance.now() - tOrb };
+  devView.orb = { matches:mMax, inl: best ? best.inl : 0, ok:false, ms: performance.now() - tOrb };
   if(!best) return false;
   const sc = TW / best.fw, s = best.s;
   let it = s.item;                                             // where the whole item sits in this set's picture
@@ -1281,14 +1281,14 @@ function orbFind(pid, checkOnly){
   if(e[0]/e[2] > 3 || e[2]/e[0] > 3 || e[1]/e[3] > 3 || e[3]/e[1] > 3) return false;
   const k = vw / TW, xs = q.map(c => c[0]*k), ys = q.map(c => c[1]*k);
   const vb = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
-  if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3){ dbg.orb.why = 'colours differ'; return false; }      // colours must roughly agree too
+  if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3){ devView.orb.why = 'colours differ'; return false; }      // colours must roughly agree too
   if(!checkOnly && PROP[pid].fit !== 'fill'){                  // rounded things (cup, plant, couch): the detector must agree an object is there
-    const recent = Date.now() - (dbg.predsAt || 0) < 1500 ? dbg.predsAll || [] : [];
-    if(cast.manual){ const ev = areaEvidence(pid); if(ev && !ev.ok){ dbg.orb.why = 'not in its area'; return false; } }
-    else if(!recent.some(pr => sameKind(pr.class, cast.cls) && (iou(pr.bbox, vb) > .25 || (cast.cls === 'dining table' && inside(vb, pr.bbox) > .7)))){ dbg.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
+    const recent = Date.now() - (devView.predsAt || 0) < 1500 ? devView.predsAll || [] : [];
+    if(cast.manual){ const ev = areaEvidence(pid); if(ev && !ev.ok){ devView.orb.why = 'not in its area'; return false; } }
+    else if(!recent.some(pr => sameKind(pr.class, cast.cls) && (iou(pr.bbox, vb) > .25 || (cast.cls === 'dining table' && inside(vb, pr.bbox) > .7)))){ devView.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
   }
   if(checkOnly) return { q, cw: it[2], ch: it[3] };
-  lockFlowQuad(pid, q, it[2], it[3]); flow[pid].viaOrb = true; dbg.orb.ok = true; logEvent('found ' + pid + ' by ' + (s.ctx ? 'its surroundings' : 'its details') + ' (' + best.inl + ' agree)');
+  lockFlowQuad(pid, q, it[2], it[3]); flow[pid].viaOrb = true; devView.orb.ok = true; logEvent('found ' + pid + ' by ' + (s.ctx ? 'its surroundings' : 'its details') + ' (' + best.inl + ' agree)');
   const tr = track[pid];
   const r = vToS(vb); tr.t = [r.x, r.y, r.w, r.h]; tr.c = tr.t.slice();
   tr.hits = Math.max(tr.hits, 3); tr.last = Date.now(); tr.near = 1; tr.luma = lumaIn(vb);
@@ -1346,7 +1346,7 @@ function trackFrame(){
   if(!CASE.props.some(p => flow[p.id].on)){ tReady = false; return; }
   const now = performance.now(); if(now - lastTrackT < 28) return; lastTrackT = now;   // ~30 fps
   if(!trackerInit()) return;
-  dbg.tcount++; if(now - dbg.tlast > 1000){ dbg.tfps = dbg.tcount * 1000/(now - dbg.tlast); dbg.tcount = 0; dbg.tlast = now; }
+  devView.tcount++; if(now - devView.tlast > 1000){ devView.tfps = devView.tcount * 1000/(now - devView.tlast); devView.tcount = 0; devView.tlast = now; }
   grabGray(currPyr);
   {
     CASE.props.forEach(p => {
@@ -1539,9 +1539,9 @@ async function tickLens(){
     detCan.getContext('2d').drawImage(video, 0, 0);
     grabGray(snapPyr, detCan); snapReady = true; src = detCan;
   }
-  const preds = await model.detect(src, 15, .35); dbg.preds = preds.filter(p => LABEL[p.class]); dbg.predsAll = preds; dbg.predsAt = Date.now();
+  const preds = await model.detect(src, 15, .35); devView.preds = preds.filter(p => LABEL[p.class]); devView.predsAll = preds; devView.predsAt = Date.now();
   recentDets.push({ t:Date.now(), preds }); recentDets = recentDets.filter(f => Date.now() - f.t < 1600);
-  const ev = target ? areaEvidence(target) : null; dbg.area = ev;
+  const ev = target ? areaEvidence(target) : null; devView.area = ev;
   if(target && state.cast[target].manual && flow[target].on && (!ev || ev.ok)) flow[target].lastConfirm = Date.now();   // pointed-out items stay while their area is in view
   const relaxed = elapsed() > 45000;
   watching.forEach(p => {
@@ -1628,7 +1628,7 @@ Euro.prototype.f = function(x, dt){
 };
 let lastFrameT = 0, frameDt = 1/60;
 function render(){
-  const pnow = performance.now(); if(lastFrameT) dbg.fps = dbg.fps*.9 + (1000/Math.max(1, pnow - lastFrameT))*.1; frameDt = lastFrameT ? Math.min(.1, Math.max(.005, (pnow - lastFrameT)/1000)) : 1/60; lastFrameT = pnow;
+  const pnow = performance.now(); if(lastFrameT) devView.fps = devView.fps*.9 + (1000/Math.max(1, pnow - lastFrameT))*.1; frameDt = lastFrameT ? Math.min(.1, Math.max(.005, (pnow - lastFrameT)/1000)) : 1/60; lastFrameT = pnow;
   trackFrame();
   const now = Date.now(), st = phase === 'case' ? curStep() : null;
   CASE.props.forEach(p => {
@@ -1665,7 +1665,7 @@ function render(){
   $('heatDot').style.left = pct + '%';
   $('heatWord').textContent = heat > .92 ? 'IT\'S HERE' : heat > .7 ? 'HOT' : heat > .45 ? 'WARMER' : heat > .25 ? 'COOL' : 'COLD';
   $('heatWord').style.color = heat > .7 ? '#ff7a4a' : heat > .45 ? '#e0a050' : '#8fb2e8';
-  if(dbg.on) drawDebug();
+  if(devView.on) drawDebug();
   recordFrame();
   requestAnimationFrame(render);
 }
@@ -1673,21 +1673,21 @@ function render(){
 /* ======================================================================
    DEVELOPER VIEW: see what the lens sees (?debug=1, or Notebook → Developer view)
    ====================================================================== */
-const dbg = { on:false, detMs:0, fps:0, tfps:0, tcount:0, tlast:performance.now(), preds:[], orb:null, events:[] };
-try{ dbg.on = /debug=1/.test(location.search) || localStorage.getItem('aod-debug') === '1'; }catch(e){}
+const devView = { on:false, detMs:0, fps:0, tfps:0, tcount:0, tlast:performance.now(), preds:[], orb:null, events:[] };
+try{ devView.on = /debug=1/.test(location.search) || localStorage.getItem('aod-debug') === '1'; }catch(e){}
 function logEvent(msg){
   const t = rec.on ? +((performance.now() - rec.t0)/1000).toFixed(2) : null;
-  dbg.events.unshift((t !== null ? t + 's ' : '') + msg); dbg.events.length = Math.min(dbg.events.length, 6);
+  devView.events.unshift((t !== null ? t + 's ' : '') + msg); devView.events.length = Math.min(devView.events.length, 6);
   if(rec.on) rec.events.push({ t, msg });
 }
-function setDebug(on){ dbg.on = on; try{ localStorage.setItem('aod-debug', on ? '1' : '0'); }catch(e){} $('dbgPanel').style.display = on ? 'block' : 'none'; if(!on){ const c = $('dbg'); c.getContext('2d').clearRect(0, 0, c.width, c.height); } }
+function setDebug(on){ devView.on = on; try{ localStorage.setItem('aod-debug', on ? '1' : '0'); }catch(e){} $('dbgPanel').style.display = on ? 'block' : 'none'; if(!on){ const c = $('devCanvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); } }
 function drawDebug(){
-  const c = $('dbg'), dpr = devicePixelRatio || 1;
+  const c = $('devCanvas'), dpr = devicePixelRatio || 1;
   if(c.width !== innerWidth*dpr || c.height !== innerHeight*dpr){ c.width = innerWidth*dpr; c.height = innerHeight*dpr; }
   const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, innerWidth, innerHeight);
   // detector boxes
   x.lineWidth = 1; x.font = '10px monospace';
-  dbg.preds.forEach(p => { const r = vToS(p.bbox); x.strokeStyle = 'rgba(120,200,255,.8)'; x.strokeRect(r.x, r.y, r.w, r.h);
+  devView.preds.forEach(p => { const r = vToS(p.bbox); x.strokeStyle = 'rgba(120,200,255,.8)'; x.strokeRect(r.x, r.y, r.w, r.h);
     x.fillStyle = 'rgba(120,200,255,.95)'; x.fillText(p.class + ' ' + Math.round(p.score*100) + '%', r.x + 2, r.y + 11); });
   // tracking points + raw (unsmoothed) quad
   CASE.props.forEach(p => {
@@ -1701,14 +1701,14 @@ function drawDebug(){
   const st = phase === 'case' ? curStep() : null, pid = st ? (st.prop || (st.clue ? CASE.clues[st.clue].prop : null)) : null;
   const F = pid ? flow[pid] : null, cast = pid ? state.cast[pid] : null;
   const lines = [
-    `${model ? model.name : practice ? 'practice' : 'no detector'} · det ${dbg.detMs.toFixed(0)}ms`,
-    `screen ${dbg.fps.toFixed(0)}fps · tracker ${dbg.tfps.toFixed(0)}fps · lens ${lenses[lensIdx] ? lenses[lensIdx].label : '-'}${dz > 1 ? ' (digital ' + dz + '×)' : ''}`,
+    `${model ? model.name : practice ? 'practice' : 'no detector'} · det ${devView.detMs.toFixed(0)}ms`,
+    `screen ${devView.fps.toFixed(0)}fps · tracker ${devView.tfps.toFixed(0)}fps · lens ${lenses[lensIdx] ? lenses[lensIdx].label : '-'}${dz > 1 ? ' (digital ' + dz + '×)' : ''}`,
     `phase ${phase}${st ? ' · step ' + (state.step + 1) + ' ' + st.type : ''}${pid ? ' · ' + pid + ' = your ' + (cast ? cast.cls + ' (area ' + (cast.area + 1) + ')' : '?') : ''}`,
     F ? `track ${F.on ? 'LOCKED via ' + (F.viaOrb ? 'features' : 'detector') : 'off'} · pts ${F.n} · frames ${F.frames || 0} · fail ${F.fail || 0}` : '',
     F && !F.on && F.why ? `last lost: ${F.why}` : '',
-    dbg.orb ? `features: ${dbg.orb.matches} matches, ${dbg.orb.inl} agree${dbg.orb.ok ? ' ✓ found' : dbg.orb.why ? ' ✗ ' + dbg.orb.why : ''} · ${dbg.orb.ms.toFixed(0)}ms` : '',
-    `instinct ${(heat*100).toFixed(0)}%` + (dbg.area ? ` · landmarks ${dbg.area.seen}/${dbg.area.total}${dbg.area.ok ? ' ✓ right area' : ''}` : '') + (cast && cast.views ? ` · learned views ${cast.views.length}` : ''),
-    ...dbg.events.map(e => '› ' + e)
+    devView.orb ? `features: ${devView.orb.matches} matches, ${devView.orb.inl} agree${devView.orb.ok ? ' ✓ found' : devView.orb.why ? ' ✗ ' + devView.orb.why : ''} · ${devView.orb.ms.toFixed(0)}ms` : '',
+    `instinct ${(heat*100).toFixed(0)}%` + (devView.area ? ` · landmarks ${devView.area.seen}/${devView.area.total}${devView.area.ok ? ' ✓ right area' : ''}` : '') + (cast && cast.views ? ` · learned views ${cast.views.length}` : ''),
+    ...devView.events.map(e => '› ' + e)
   ].filter(Boolean);
   $('dbgText').textContent = lines.join('\n');
 }
@@ -1999,7 +1999,7 @@ function closeSheet(){ $('sheetWrap').classList.remove('on'); }
 function sheetOpen(){ return $('sheetWrap').classList.contains('on'); }
 $('recBtn').onclick = toggleRecording;
 $('dbgClose').onclick = () => setDebug(false);
-setDebug(dbg.on);
+setDebug(devView.on);
 if(/replay=1/.test(location.search)){
   $('replayBox').style.display = 'block';
   $('replayGo').onclick = () => {
