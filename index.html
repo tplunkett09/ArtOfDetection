@@ -331,7 +331,7 @@
     <input type="file" id="replayFiles" multiple accept="video/*,.json,application/json" style="color:var(--paper);max-width:100%">
     <button class="bigbtn" id="replayGo" style="margin-top:12px">▶ Replay</button>
   </div>
-  <p class="tip">📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
+  <p class="tip">Across your photos the game needs: a screen (TV, monitor or laptop), something to drink from, a small thing on a table or shelf, and somewhere to sit.<br>📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
 </section>
 
 <!-- ================= GAME ================= -->
@@ -394,13 +394,13 @@ const CASE = {
   key: 'aod-case001-v4',
   props: [
     { id:'window', icon:'🪟', name:'The Shattered Window', img:'props/window.webp', aspect:1280/720,
-      classes:['tv','laptop','refrigerator'], fit:'fill', inset:[.03,.04,.03,.06] },
+      classes:['tv','laptop','refrigerator'], fit:'fill', inset:[.03,.04,.03,.06], need:'a screen (TV, monitor or laptop)' },
     { id:'mug', icon:'☕', name:'The Midnight Mug', img:'props/mug.webp', aspect:640/760,
-      classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.35 },
+      classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.08, need:'something to drink from (cup, mug, glass or bottle)' },
     { id:'stand', icon:'🕰️', name:'Grandpa\'s Watch Stand', img:'props/stand.webp', aspect:640/760,
-      classes:['potted plant','clock','teddy bear','vase'], fit:'stand', scale:1.15 },
+      classes:['potted plant','clock','vase','teddy bear','bottle','cup','bowl'], fit:'stand', scale:1.0, need:'a small thing on a table or shelf (plant, clock, vase or bottle)' },
     { id:'seat', icon:'🎮', name:'Marcus\'s Seat', img:'props/controller.webp', aspect:900/600,
-      classes:['couch','chair','bed','bench'], fit:'on', w:.55, y:.5 }
+      classes:['couch','chair','bed','bench'], fit:'on', w:.55, y:.5, need:'somewhere to sit (couch, chair or bed)' }
   ],
   steps: [
     { type:'find', prop:'window', clue:'window',
@@ -733,8 +733,8 @@ function updateSnapUI(){
   const n = state.areas.length, enough = canBuild();
   const full = n >= MAX_AREAS, m = $('manual');
   if(!n) setStatus(landscape() ? 'Frame a wide area and tap the shutter' : 'Tip: turn your phone sideways for wider shots');
-  else if(!enough && full) setStatus('I couldn\'t find enough everyday things in these photos. Clear them and try wider shots with better light.');
-  else if(!enough) setStatus(`${n} area${n > 1 ? 's' : ''} saved. I need a bit more to hide everything. Snap another spot.`);
+  else if(!enough && full) setStatus(`Still missing ${missing.slice(0, 2).join(' and ') || 'a few things'}. Clear the photos and include ${missing.length > 1 ? 'those' : 'it'}.`);
+  else if(!enough) setStatus(`${n} area${n > 1 ? 's' : ''} saved. Still need: <b>${missing.join('</b>, <b>') || 'a bit more'}</b>.`);
   else setStatus(full ? `${n} areas saved. Ready when you are!` : `${n} area${n > 1 ? 's' : ''} saved. Snap more, or start the case.`);
   m.classList.add('high'); $('status').classList.add('snap');
   if(enough && (n >= 2 || full)){ m.style.display = 'block'; m.textContent = '🕵️ Hide the evidence & start'; m.onclick = manualDefault; }
@@ -809,28 +809,32 @@ async function studyStill(still, areaIdx){
 }
 
 // Secretly match props to real items, spreading them across different areas.
+// Secretly match props to real items. Each prop only goes on a sensible kind of object;
+// the prop with the fewest options picks first; items are spread across areas.
+let missing = [];
 function assign(dry){
   const pool = candidates.slice().sort((a,b) => b.score - a.score), used = new Set(), areaUse = {}, cast = {}, chosen = [];
   const key = c => c.area + ':' + c.cls;
   // the same couch photographed in two areas is still one couch
   const sameThing = (a, b) => a.cls === b.cls && a.hist && b.hist && similarity(a.hist, b.hist) > .75;
-  const clash = c => chosen.some(x => sameThing(c, x) || (sameKind(c.cls, x.cls) && c.area === x.area));
-  for(const p of CASE.props){
-    let best = null, bestS = -1;
-    pool.forEach(c => {
+  const clash = c => chosen.some(x => x === c || sameThing(c, x));
+  const options = p => pool.filter(c => p.classes.includes(c.cls));
+  const order = CASE.props.slice().sort((a, b) => options(a).length - options(b).length);
+  missing = CASE.props.filter(p => !options(p).length).map(p => p.need);
+  for(const p of order){
+    let best = null, bestS = -1e9;
+    options(p).forEach(c => {
       if(used.has(key(c)) || clash(c)) return;
-      const rank = p.classes.indexOf(c.cls); if(rank < 0) return;
+      const rank = p.classes.indexOf(c.cls);
       const detail = c.feat ? Math.min(.25, Math.max(...c.feat.map(f => f.p.length/2)) / 520) : 0;   // detailed items track best
       const s = c.score - rank*.12 - (areaUse[c.area] || 0)*.25 + detail;      // prefer a fresh area each time
       if(s > bestS){ best = c; bestS = s; }
     });
-    if(!best){                                                       // no ideal match: borrow any unused object
-      pool.forEach(c => { if(!used.has(key(c)) && !clash(c)){ const s = c.score - (areaUse[c.area] || 0)*.25 - (chosen.some(x => sameKind(x.cls, c.cls)) ? .5 : 0); if(s > bestS){ best = c; bestS = s; } } });
-    }
-    if(!best) return null;
+    if(!best){ if(!missing.includes(p.need)) missing.push('one more ' + p.need.replace(/^(a|an|something) /, m => m === 'something ' ? 'thing ' : '')); return null; }
     used.add(key(best)); chosen.push(best); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
     cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat };
   }
+  missing = [];
   if(!dry){ state.cast = cast; }
   return cast;
 }
