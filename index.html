@@ -771,7 +771,7 @@ $('shutter').onclick = async () => {
     }
   }catch(e){ console.log(e); }
   $('analyzing').classList.remove('on'); $('shutter').classList.remove('busy');
-  state.areas.push({ thumb, gist, n: found.length });
+  state.areas.push({ thumb, gist, n: found.length, lm: practice ? [] : lastLandmarks });
   candidates.push(...found);
   const a = document.createElement('div'); a.className = 'area pop' + (found.length ? '' : ' weak');
   a.innerHTML = (thumb ? `<img src="${thumb}">` : '<span>🏠</span>') + `<b>Area ${idx+1}${found.length ? ' ✓' : ''}</b>`;
@@ -781,15 +781,17 @@ $('shutter').onclick = async () => {
 };
 
 // Detect on the full still AND on zoomed-in tiles, then keep what is confirmed.
+let lastLandmarks = [];
 async function studyStill(still, areaIdx){
-  const W = still.width, H = still.height, raw = [];
+  const W = still.width, H = still.height, raw = [], rawAll = [];
   const run = async (sx, sy, sw, sh) => {
     const c = document.createElement('canvas'); const sc = Math.min(1, 960 / Math.max(sw, sh));
     c.width = Math.round(sw*sc); c.height = Math.round(sh*sc);
     c.getContext('2d').drawImage(still, sx, sy, sw, sh, 0, 0, c.width, c.height);
     const preds = await model.detect(c, 20, .45);
-    preds.forEach(p => { if(LABEL[p.class]) raw.push({ cls:p.class, score:p.score,
-      bbox:[sx + p.bbox[0]/sc, sy + p.bbox[1]/sc, p.bbox[2]/sc, p.bbox[3]/sc] }); });
+    preds.forEach(p => { if(p.class === 'person') return;
+      const d = { cls:p.class, score:p.score, bbox:[sx + p.bbox[0]/sc, sy + p.bbox[1]/sc, p.bbox[2]/sc, p.bbox[3]/sc] };
+      rawAll.push(d); if(LABEL[p.class]) raw.push(d); });
   };
   $('anaMsg').textContent = 'Studying this area… (1/5)';
   await run(0, 0, W, H);
@@ -801,13 +803,21 @@ async function studyStill(still, areaIdx){
     const g = groups.find(g => g.cls === d.cls && iou(g.bbox, d.bbox) > .35);
     if(g){ g.votes++; g.best = Math.max(g.best, d.score); } else groups.push({ ...d, votes:1, best:d.score });
   });
+  // landmarks: every kind of object seen here (keyboards, phones, books too), with rough positions
+  const lmGroups = [];
+  rawAll.sort((a,b) => b.score - a.score).forEach(d => {
+    const g = lmGroups.find(g => g.cls === d.cls && iou(g.bbox, d.bbox) > .35);
+    if(g){ g.votes++; g.best = Math.max(g.best, d.score); } else lmGroups.push({ ...d, votes:1, best:d.score });
+  });
+  lastLandmarks = lmGroups.filter(g => g.votes >= 2 || g.best >= .5)
+    .map(g => ({ c:g.cls, x:+((g.bbox[0] + g.bbox[2]/2)/W).toFixed(3), y:+((g.bbox[1] + g.bbox[3]/2)/H).toFixed(3) }));
   const keep = groups.filter(g => (g.votes >= 2 || g.best >= .55) && (g.bbox[2]*g.bbox[3]) / (W*H) > .008);
   keep.forEach(g => { if(g.cls === 'dining table'){ const s = deskSpot(still, g.bbox, keep.filter(o => o !== g).map(o => o.bbox)); if(s) g.bbox = s; else g.drop = true; } });
   return keep.filter(g => !g.drop).map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
     const vb = [x, y, Math.min(W-x, b[2]+2*px), Math.min(H-y, b[3]+2*py)];
     let feat = null; try{ feat = itemFeatures(still, b, g.cls); }catch(e){ console.log(e); }
-    return { area:areaIdx, cls:g.cls, label:LABEL[g.cls], score:g.best * Math.min(1.2, .8 + .1*g.votes),
+    return { area:areaIdx, cls:g.cls, label:LABEL[g.cls], score:g.best * Math.min(1.2, .8 + .1*g.votes), pos:[+((b[0]+b[2]/2)/W).toFixed(3), +((b[1]+b[3]/2)/H).toFixed(3)],
              img: crop(still, vb, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, b), feat };
   });
 }
@@ -856,7 +866,7 @@ function assign(dry){
     });
     if(!best){ if(!missing.includes(p.need)) missing.push('one more ' + p.need.replace(/^(a|an|something) /, m => m === 'something ' ? 'thing ' : '')); return null; }
     used.add(key(best)); chosen.push(best); areaUse[best.area] = (areaUse[best.area] || 0) + 1;
-    cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat };
+    cast[p.id] = { cls:best.cls, label:best.label, img:best.img, hist:best.hist, area:best.area, feat:best.feat, pos:best.pos };
   }
   missing = [];
   if(!dry){ state.cast = cast; }
@@ -1046,7 +1056,18 @@ function itemFeatures(src, bb, cls){
     const ow = Math.round(b[2]*S/big), oh = Math.round(b[3]*S/big); if(ow < 60 || oh < 60) continue;
     const g = grayFrom(src, b[0], b[1], b[2], b[3], ow), f = featuresOf(g, 130);
     if(f.pts.length < 14) continue;
-    out.push({ w:g.cols, h:g.rows, inset, p:f.pts.flatMap(k => [Math.round(k.x), Math.round(k.y)]), d:toB64(f.desc) });
+    const ex = g.cols*inset/(1-2*inset), ey = g.rows*inset/(1-2*inset);
+    out.push({ w:g.cols, h:g.rows, item:[-ex, -ey, g.cols + 2*ex, g.rows + 2*ey], p:f.pts.flatMap(k => [Math.round(k.x), Math.round(k.y)]), d:toB64(f.desc) });
+  }
+  // the neighbourhood: the item plus what's right around it (about 3x its size). Plenty of detail even when
+  // the item itself is plain (a dark tumbler), and nearby things move together as you walk around.
+  const SW = src.width || src.videoWidth, SH = src.height || src.videoHeight;
+  const nx0 = Math.max(0, bb[0] - bb[2]*.8), ny0 = Math.max(0, bb[1] - bb[3]*.5), nx1 = Math.min(SW, bb[0] + bb[2]*1.8), ny1 = Math.min(SH, bb[1] + bb[3]*1.5);
+  const nw = nx1 - nx0, nh = ny1 - ny0, S = 300, sc = S / Math.max(nw, nh);
+  if(!['tv','laptop','refrigerator'].includes(cls) && nw*sc >= 80 && nh*sc >= 80){   // screens have plenty of detail of their own
+    const g = grayFrom(src, nx0, ny0, nw, nh, Math.round(nw*sc)), f = featuresOf(g, 220), k = g.cols / nw;
+    if(f.pts.length >= 30) out.push({ w:g.cols, h:g.rows, ctx:true, item:[(bb[0]-nx0)*k, (bb[1]-ny0)*k, bb[2]*k, bb[3]*k],
+      p:f.pts.flatMap(q => [Math.round(q.x), Math.round(q.y)]), d:toB64(f.desc) });
   }
   return out.length ? out : null;
 }
@@ -1087,8 +1108,9 @@ function orbFind(pid, checkOnly){
   dbg.orb = { matches:mMax, inl: best ? best.inl : 0, ok:false, ms: performance.now() - tOrb };
   if(!best) return false;
   const sc = TW / OW, s = best.s;
-  const ins = s.inset || 0, ex = s.w*ins/(1-2*ins), ey = s.h*ins/(1-2*ins);          // grow back from the middle to the whole object
-  const q = [[-ex, -ey], [s.w+ex, -ey], [s.w+ex, s.h+ey], [-ex, s.h+ey]].map(c => { const t = applyH(best.H, c[0], c[1]); return [t[0]*sc, t[1]*sc]; });
+  let it = s.item;                                             // where the whole item sits in this set's picture
+  if(!it){ const ins = s.inset || 0, ex = s.w*ins/(1-2*ins), ey = s.h*ins/(1-2*ins); it = [-ex, -ey, s.w + 2*ex, s.h + 2*ey]; }
+  const q = [[it[0], it[1]], [it[0]+it[2], it[1]], [it[0]+it[2], it[1]+it[3]], [it[0], it[1]+it[3]]].map(c => { const t = applyH(best.H, c[0], c[1]); return [t[0]*sc, t[1]*sc]; });
   // sanity: convex, sensible size and perspective
   let area = 0; for(let i = 0; i < 4; i++){ const a = q[i], b = q[(i+1)%4]; area += a[0]*b[1] - b[0]*a[1]; }
   if(area <= 0 || area/2 < TW*TH*.004 || area/2 > TW*TH*.9) return false;
@@ -1102,8 +1124,8 @@ function orbFind(pid, checkOnly){
     const recent = Date.now() - (dbg.predsAt || 0) < 1500 ? dbg.predsAll || [] : [];
     if(!recent.some(pr => sameKind(pr.class, cast.cls) && (iou(pr.bbox, vb) > .25 || (cast.cls === 'dining table' && inside(vb, pr.bbox) > .7)))){ dbg.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
   }
-  if(checkOnly) return { q, cw: s.w + 2*ex, ch: s.h + 2*ey };
-  lockFlowQuad(pid, q, s.w + 2*ex, s.h + 2*ey); flow[pid].viaOrb = true; dbg.orb.ok = true; logEvent('found ' + pid + ' by features (' + best.inl + ' agree)');
+  if(checkOnly) return { q, cw: it[2], ch: it[3] };
+  lockFlowQuad(pid, q, it[2], it[3]); flow[pid].viaOrb = true; dbg.orb.ok = true; logEvent('found ' + pid + ' by ' + (s.ctx ? 'its surroundings' : 'its details') + ' (' + best.inl + ' agree)');
   const tr = track[pid];
   const r = vToS(vb); tr.t = [r.x, r.y, r.w, r.h]; tr.c = tr.t.slice();
   tr.hits = Math.max(tr.hits, 3); tr.last = Date.now(); tr.near = 1; tr.luma = lumaIn(vb);
@@ -1288,6 +1310,28 @@ function coastStep(wb, wg){
 // the detector often flips between similar labels at an angle (a monitor seen from the side becomes a "laptop")
 const KIND = [['tv','laptop'], ['cup','wine glass','bottle','vase','bowl'], ['couch','chair','bench','bed'], ['potted plant','vase'], ['clock']];
 function sameKind(a, b){ return a === b || KIND.some(g => g.includes(a) && g.includes(b)); }
+// Landmarks: are enough of the area photo's other objects in view (over the last ~1.6 s)?
+let recentDets = [];
+function areaEvidence(pid){
+  const cast = state.cast[pid], A = cast && state.areas[cast.area]; if(!A || !A.lm) return null;
+  const L = A.lm.filter(l => !(sameKind(l.c, cast.cls) && cast.pos && Math.hypot(l.x - cast.pos[0], l.y - cast.pos[1]) < .08));   // not the item itself
+  if(L.length < 2) return null;
+  const want = {}; L.forEach(l => want[l.c] = (want[l.c] || 0) + 1);
+  let seen = 0;
+  for(const c in want){ let most = 0; recentDets.forEach(f => most = Math.max(most, f.preds.filter(p => p.class === c).length)); seen += Math.min(want[c], most); }
+  return { seen, total:L.length, ok: seen >= Math.max(2, Math.ceil(L.length*.5)), L };
+}
+// Is this candidate on the same side of the landmarks as the item was in the photo? (stops a different cup elsewhere)
+function layoutOK(ev, pid, cand, preds){
+  const cast = state.cast[pid]; if(!cast.pos) return true;
+  const vw = video.videoWidth, cx = (cand.bbox[0] + cand.bbox[2]/2)/vw; let agree = 0, n = 0;
+  ev.L.forEach(l => {
+    if(Math.abs(cast.pos[0] - l.x) < .06) return;
+    const p = preds.find(q => q.class === l.c && q !== cand); if(!p) return;
+    const px = (p.bbox[0] + p.bbox[2]/2)/vw; n++; if(Math.sign(cast.pos[0] - l.x) === Math.sign(cx - px)) agree++;
+  });
+  return n < 2 || agree/n >= .6;
+}
 function bestSim(cast, h){ let s = cast.hist ? similarity(h, cast.hist) : 1; (cast.views || []).forEach(v => s = Math.max(s, similarity(h, v))); return s; }
 function mulH(A, B){ const r = []; for(let i = 0; i < 3; i++) for(let j = 0; j < 3; j++) r.push(A[i*3]*B[j] + A[i*3+1]*B[3+j] + A[i*3+2]*B[6+j]); return r; }
 // Pull the tracked shape towards where the detector sees the item. Spread over ~15 frames so it never jumps.
@@ -1333,6 +1377,8 @@ async function tickLens(){
     grabGray(snapPyr, detCan); snapReady = true; src = detCan;
   }
   const preds = await model.detect(src, 15, .35); dbg.preds = preds.filter(p => LABEL[p.class]); dbg.predsAll = preds; dbg.predsAt = Date.now();
+  recentDets.push({ t:Date.now(), preds }); recentDets = recentDets.filter(f => Date.now() - f.t < 1600);
+  const ev = target ? areaEvidence(target) : null; dbg.area = ev;
   const relaxed = elapsed() > 45000;
   watching.forEach(p => {
     const cast = state.cast[p.id], tr = track[p.id], F = flow[p.id];
@@ -1350,7 +1396,8 @@ async function tickLens(){
       tr.near = Math.max(tr.near, sim);
       const ov = fb ? iou(fb, pr.bbox) : 0, cont = ov > .3;   // same spot the tracker is following
       const thr = heat > .45 ? .32 : .42;             // looser when you're already in the right area
-      if((sim >= thr || relaxed || (cont && sim >= .25)) && sim + pr.score*.3 + (cont ? .3 : 0) > bestS){ best = pr; bestS = sim + pr.score*.3 + (cont ? .3 : 0); best.h = h; best.sim = sim; best.cont = cont; best.ov = ov; }
+      const placed = p.id === target && ev && ev.ok && sim >= .1 && layoutOK(ev, p.id, pr, preds);   // right area, right spot: it's yours, whatever the angle
+      if((sim >= thr || relaxed || placed || (cont && sim >= .25)) && sim + pr.score*.3 + (cont ? .3 : 0) > bestS){ best = pr; bestS = sim + pr.score*.3 + (cont ? .3 : 0); best.h = h; best.sim = sim; best.cont = cont; best.ov = ov; }
     });
     if(best){
       if(F.on && best.ov > .25) F.lastConfirm = Date.now();     // the detector still sees it where we're tracking
@@ -1371,6 +1418,7 @@ async function tickLens(){
     const area = state.areas[state.cast[target].area];
     let h = .05;
     if(area && area.gist){ const s = gistSim(gistOf(video, viewRect(video)), area.gist); h = Math.max(0, Math.min(.7, (s - .35) / .45 * .7)); }
+    if(ev){ h = Math.max(h, Math.min(.78, ev.seen/ev.total*.85)); if(ev.ok) h = Math.max(h, .6); }        // landmarks in view
     if(track[target].near > .3) h = Math.max(h, .8);
     if(seen(target)) h = 1;
     heat = heat*.7 + h*.3;
@@ -1493,7 +1541,7 @@ function drawDebug(){
     F ? `track ${F.on ? 'LOCKED via ' + (F.viaOrb ? 'features' : 'detector') : 'off'} · pts ${F.n} · frames ${F.frames || 0} · fail ${F.fail || 0}` : '',
     F && !F.on && F.why ? `last lost: ${F.why}` : '',
     dbg.orb ? `features: ${dbg.orb.matches} matches, ${dbg.orb.inl} agree${dbg.orb.ok ? ' ✓ found' : dbg.orb.why ? ' ✗ ' + dbg.orb.why : ''} · ${dbg.orb.ms.toFixed(0)}ms` : '',
-    `instinct ${(heat*100).toFixed(0)}%` + (cast && cast.views ? ` · learned views ${cast.views.length}` : ''),
+    `instinct ${(heat*100).toFixed(0)}%` + (dbg.area ? ` · landmarks ${dbg.area.seen}/${dbg.area.total}${dbg.area.ok ? ' ✓ right area' : ''}` : '') + (cast && cast.views ? ` · learned views ${cast.views.length}` : ''),
     ...dbg.events.map(e => '› ' + e)
   ].filter(Boolean);
   $('dbgText').textContent = lines.join('\n');

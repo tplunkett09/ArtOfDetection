@@ -12,6 +12,14 @@ A walk-around detective game for your phone. Your phone becomes a **detective's 
 4. **Stuck?** Hints go from a riddle nudge, to the area photo, to naming the item.
 5. **Reveal.** After the accusation, a corkboard shows each of your real items next to what it was hiding.
 
+## Recognising the right item from any angle
+
+Three layers work together:
+
+1. **Landmarks.** Each area photo remembers every object the detector saw there (laptop, keyboard, phone, chair…) with rough positions. During the hunt, if about half of them (and at least two) show up over the last ~1.6 s, the game knows you're in that area. A cup of the right kind on the right side of those landmarks is accepted as *your* cup, even if its colours and details look different from this angle. The instinct meter is driven by this too.
+2. **Neighbourhood detail.** Small rounded items (cups, plants, papers) are also remembered together with their immediate surroundings, about 3× their size, so even a plain dark tumbler can be found by the detail around it.
+3. **Tracking.** Once found, optical-flow tracking keeps the prop pinned as you move.
+
 ## Tracking as you move
 
 Each item's distinctive details (ORB feature points, at three sizes) are saved from the area photo, so the lens can recognise *that exact item* from a different angle than the photo was taken. The object detector is a backup. Once the lens finds an item, it locks on with optical-flow tracking ([jsfeat](https://github.com/inspirit/jsfeat), MIT, vendored in `lib/`): dozens of small details on the item are followed every frame, so the prop stays glued to it as you walk around. Flat props (the window on a TV) are warped with full perspective. The object detector only re-checks about once a second, gently correcting drift. Each new angle's fingerprint is remembered, so the item is easier to recognise from the side next time, and the phone's gyroscope keeps the prop moving during quick swings.
