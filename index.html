@@ -399,8 +399,8 @@ const CASE = {
       classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.04, cover:{ t:.224, b:.89, l:.14, r:.73 }, need:'something to drink from (cup, mug, glass or bottle)' },
     { id:'stand', icon:'🕰️', name:'Grandpa\'s Watch Stand', img:'props/stand.webp', aspect:640/760,
       classes:['potted plant','clock','vase','teddy bear','bottle','cup','bowl','book','dining table'], fit:'stand', scale:1.0,
-      fitFor:{ 'book':{ fit:'stand', scale:1.6 }, 'dining table':{ fit:'on', w:.13, y:.42 } },
-      need:'a desk or table, or something on one (plant, clock, vase, papers)' },
+      fitFor:{ 'book':{ fit:'stand', scale:1.6 }, 'dining table':{ fit:'stand', scale:1.25 } },
+      need:'a desk or table with some things on it, or a plant, clock or vase' },
     { id:'seat', icon:'🎮', name:'Marcus\'s Seat', img:'props/controller.webp', aspect:900/600,
       classes:['couch','chair','bed','bench'], fit:'on', w:.55, y:.5, need:'somewhere to sit (couch, chair or bed)' }
   ],
@@ -467,7 +467,7 @@ const CASE = {
 // Only objects the camera recognises reliably. Anything else (boxes, people, odd shapes) is ignored.
 const LABEL = { 'tv':'TV','laptop':'laptop','refrigerator':'fridge','cup':'cup','wine glass':'glass','bottle':'bottle','bowl':'bowl',
   'vase':'vase','potted plant':'plant','clock':'clock','teddy bear':'stuffed animal','couch':'couch','chair':'chair','bed':'bed','bench':'bench',
-  'dining table':'desk', 'book':'stack of papers' };
+  'dining table':'spot on your desk', 'book':'stack of papers' };
 const PROP = Object.fromEntries(CASE.props.map(p => [p.id, p]));
 const MAX_AREAS = 5;
 
@@ -802,7 +802,8 @@ async function studyStill(still, areaIdx){
     if(g){ g.votes++; g.best = Math.max(g.best, d.score); } else groups.push({ ...d, votes:1, best:d.score });
   });
   const keep = groups.filter(g => (g.votes >= 2 || g.best >= .55) && (g.bbox[2]*g.bbox[3]) / (W*H) > .008);
-  return keep.map(g => {
+  keep.forEach(g => { if(g.cls === 'dining table'){ const s = deskSpot(still, g.bbox, keep.filter(o => o !== g).map(o => o.bbox)); if(s) g.bbox = s; else g.drop = true; } });
+  return keep.filter(g => !g.drop).map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
     const vb = [x, y, Math.min(W-x, b[2]+2*px), Math.min(H-y, b[3]+2*py)];
     let feat = null; try{ feat = itemFeatures(still, b, g.cls); }catch(e){ console.log(e); }
@@ -812,6 +813,26 @@ async function studyStill(still, areaIdx){
 }
 
 // Secretly match props to real items, spreading them across different areas.
+// The detector sees a desk as one huge box. Pick the most detailed patch of its top surface instead
+// (papers, candy, a notebook), away from other detected things, so a prop sits on real stuff, not bare wood.
+function deskSpot(still, tb, others){
+  if(!hasFlow()) return null;
+  const sc = Math.min(1, 640 / tb[2]), g = grayFrom(still, tb[0], tb[1], tb[2], tb[3], Math.max(64, Math.round(tb[2]*sc)));
+  const k = featuresOf(g, 600).pts, gw = g.cols, gh = g.rows;
+  const ww = gw*.24, wh = gh*.34;                              // spot size: about a quarter of the desk width
+  let best = null, bestN = 0;
+  for(let y = gh*.25; y + wh <= gh; y += wh*.25) for(let x = 0; x + ww <= gw; x += ww*.25){
+    const box = [tb[0] + x/sc, tb[1] + y/sc, ww/sc, wh/sc];
+    if(others.some(o => iou(o, box) > .08 || inside(box, o) > .25)) continue;   // keep clear of the laptop, cup, chair...
+    let n = 0; for(const p of k) if(p.x >= x && p.x < x + ww && p.y >= y && p.y < y + wh) n++;
+    if(n > bestN){ bestN = n; best = box; }
+  }
+  return bestN >= 25 ? best : null;                            // only a spot with real stuff on it
+}
+function inside(a, b){                                         // how much of box a lies within box b
+  const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), x2 = Math.min(a[0]+a[2], b[0]+b[2]), y2 = Math.min(a[1]+a[3], b[1]+b[3]);
+  return Math.max(0, x2-x1) * Math.max(0, y2-y1) / (a[2]*a[3] + 1e-6);
+}
 // Secretly match props to real items. Each prop only goes on a sensible kind of object;
 // the prop with the fewest options picks first; items are spread across areas.
 let missing = [];
@@ -1079,7 +1100,7 @@ function orbFind(pid, checkOnly){
   if(cast.hist && bestSim(cast, fingerprint(detCan, vb)) < .3){ dbg.orb.why = 'colours differ'; return false; }      // colours must roughly agree too
   if(!checkOnly && PROP[pid].fit !== 'fill'){                  // rounded things (cup, plant, couch): the detector must agree an object is there
     const recent = Date.now() - (dbg.predsAt || 0) < 1500 ? dbg.predsAll || [] : [];
-    if(!recent.some(pr => sameKind(pr.class, cast.cls) && iou(pr.bbox, vb) > .25)){ dbg.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
+    if(!recent.some(pr => sameKind(pr.class, cast.cls) && (iou(pr.bbox, vb) > .25 || (cast.cls === 'dining table' && inside(vb, pr.bbox) > .7)))){ dbg.orb.why = 'no ' + cast.label + ' under it'; logEvent('rejected ' + pid + ' match: no ' + cast.label + ' there'); return false; }
   }
   if(checkOnly) return { q, cw: s.w + 2*ex, ch: s.h + 2*ey };
   lockFlowQuad(pid, q, s.w + 2*ex, s.h + 2*ey); flow[pid].viaOrb = true; dbg.orb.ok = true; logEvent('found ' + pid + ' by features (' + best.inl + ' agree)');
@@ -1316,6 +1337,12 @@ async function tickLens(){
   watching.forEach(p => {
     const cast = state.cast[p.id], tr = track[p.id], F = flow[p.id];
     const fb = F.on ? flowBoxVideo(p.id) : null;
+    if(cast.cls === 'dining table'){                           // a spot on the desk: found by its details, the desk just confirms
+      const desk = preds.find(pr => pr.class === 'dining table');
+      tr.near = desk ? .4 : 0;
+      if(desk && fb && inside(fb, desk.bbox) > .6){ F.lastConfirm = Date.now(); tr.hits = Math.min(8, tr.hits + 1); tr.last = Date.now(); tr.luma = tr.luma*.6 + lumaIn(fb)*.4; }
+      return;
+    }
     let best = null, bestS = -1; tr.near = 0;
     preds.forEach(pr => {
       if(!sameKind(pr.class, cast.cls)) return;
