@@ -331,7 +331,7 @@
     <input type="file" id="replayFiles" multiple accept="video/*,.json,application/json" style="color:var(--paper);max-width:100%">
     <button class="bigbtn" id="replayGo" style="margin-top:12px">▶ Replay</button>
   </div>
-  <p class="tip">Across your photos the game needs: a screen (TV, monitor or laptop), something to drink from, a desk or table, and somewhere to sit.<br>📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a living room wall, the kitchen counter, the couch, a shelf. Wide shots with a few everyday things in them work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
+  <p class="tip">📱↔️ Turn your phone sideways to snap wider areas.<br>Snap 2–5 areas: a desk, a table, the couch, a shelf, a counter. The game hides the evidence on its own; lived-in spots with some everyday clutter work best.<br>Nothing is uploaded. Your photos stay on this phone.</p>
 </section>
 
 <!-- ================= GAME ================= -->
@@ -394,42 +394,45 @@ const CASE = {
   key: 'aod-case001-v4',
   props: [
     { id:'window', icon:'🪟', name:'The Shattered Window', img:'props/window.webp', aspect:1280/720,
-      classes:['tv','laptop','refrigerator'], fit:'fill', inset:[.03,.04,.03,.06], need:'a screen (TV, monitor or laptop)' },
+      classes:['tv','laptop','refrigerator','spot'], fit:'fill', inset:[.03,.04,.03,.06], need:'a screen (TV, monitor or laptop)',
+      fitFor:{ spot:{ name:'The Broken Glass', img:'props/shards.webp', aspect:760/520, fit:'on', w:1.05, y:.58 } } },
     { id:'mug', icon:'☕', name:'The Midnight Mug', img:'props/mug.webp', aspect:640/760,
-      classes:['cup','wine glass','bottle','bowl','vase'], fit:'stand', scale:1.04, cover:{ t:.224, b:.89, l:.14, r:.73 }, need:'something to drink from (cup, mug, glass or bottle)' },
+      classes:['cup','wine glass','bottle','bowl','vase','spot'], fit:'stand', scale:1.04, cover:{ t:.224, b:.89, l:.14, r:.73 }, need:'something to drink from (cup, mug, glass or bottle)',
+      fitFor:{ spot:{ fit:'stand', scale:.95, cover:null } } },
     { id:'stand', icon:'🕰️', name:'Grandpa\'s Watch Stand', img:'props/stand.webp', aspect:640/760,
-      classes:['potted plant','clock','vase','teddy bear','bottle','cup','bowl','book','dining table'], fit:'stand', scale:1.0,
-      fitFor:{ 'book':{ fit:'stand', scale:1.6 }, 'dining table':{ fit:'stand', scale:1.25 } },
-      need:'a desk or table with some things on it, or a plant, clock or vase' },
+      classes:['potted plant','clock','vase','teddy bear','spot'], fit:'stand', scale:1.0,
+      fitFor:{ spot:{ fit:'stand', scale:1.15 } }, need:'a plant, clock or vase' },
     { id:'seat', icon:'🎮', name:'Marcus\'s Seat', img:'props/controller.webp', aspect:900/600,
-      classes:['couch','chair','bed','bench'], fit:'on', w:.55, y:.5, need:'somewhere to sit (couch, chair or bed)' }
+      classes:['couch','chair','bed','bench','spot'], fit:'on', w:.55, y:.5, need:'somewhere to sit (couch, chair or bed)',
+      fitFor:{ spot:{ name:'Marcus\'s Controller', fit:'on', w:.85, y:.55 } } }
   ],
   steps: [
     { type:'find', prop:'window', clue:'window',
-      lead:'The "burglar" got in somewhere. Search your areas for <b>the way in</b>. Follow your instinct meter.',
-      hint1:'Think about what lets you see into another world, and where a window might hide in your home.' },
+      lead:'The "burglar" got in somewhere. Search your areas for <b>signs of the break-in</b>. Follow your instinct meter.',
+      hint1:'Broken glass ends up in odd places… sweep slowly and watch the meter climb.' },
     { type:'find', prop:'mug',
-      lead:'Someone was up past midnight with a snack. Find <b>what they drank from</b>.',
+      lead:'Someone was up past midnight with a snack. Find <b>the mug they left behind</b>.',
       beat:{ title:'The Midnight Mug', text:'There\'s a smudge of bright lipstick on the rim. Whose shade is it? Find something <b>red</b> in your home to compare.' },
-      hint1:'Snacks and drinks… but the mug might be hiding anywhere you snapped, not just the kitchen.' },
+      hint1:'It could be anywhere you snapped. People set mugs down wherever they stop for a moment.' },
     { type:'red', clue:'mug', lead:'Match the lipstick shade. Fill the circle with something <b>red</b>.',
       hints:['Anything red works: a shirt, a towel, a cereal box, a book cover.','Get close enough that red fills most of the circle.'] },
     { type:'find', prop:'stand',
-      lead:'Find the place where Grandpa\'s watch <b>used to hang</b>.',
+      lead:'Find <b>Grandpa\'s watch stand</b>. Someone moved it in the dark.',
       beat:{ title:'The Empty Stand', text:'The hook is empty and the chain is snapped. Grandpa always wrote notes on the base of his stand… in <b>invisible ink</b>. You can only read it in the dark.' },
-      hint1:'Something that stands upright and stays put… sweep slowly and watch the meter.' },
+      hint1:'Look on surfaces where something could be set down in a hurry.' },
     { type:'dark', clue:'ink', lead:'Keep the lens here and <b>turn off the lights</b>.',
       hints:['Switch off the room light or close the curtains.','If it\'s daytime, cover the camera with your hand, or go into a closet with the light off.'] },
     { type:'find', prop:'seat',
-      lead:'Marcus swears he <b>never left his seat</b>. Find where he was sitting.',
-      beat:{ title:'Marcus\'s Seat', text:'A game controller is half-buried in the cushions. Lift a real cushion (or a blanket or pillow) and push the camera <b>right into the gap</b> to dig it out.' },
-      hint1:'Where would someone sit all night playing games?' },
-    { type:'gap', clue:'controller', lead:'Lift a cushion and hold the camera <b>in the gap</b> until the ring fills.',
-      hints:['Push the phone in close so the cushion covers most of the camera.','Hold it still for about two seconds. No cushion? Use a pillow or blanket.'] }
+      lead:'Marcus swears he <b>never stopped gaming</b>. Find his controller.',
+      beat:{ title:'Marcus\'s Controller', text:'His controller, dropped in a hurry. Its little screen only shows the last-session log in total darkness: <b>cover the camera</b> with your hand, or push it into a cushion or pillow, until the ring fills.' },
+      hint1:'Where would someone drop a controller in a hurry, in the dark?' },
+    { type:'gap', clue:'controller', lead:'<b>Cover the camera</b> (hand, cushion or pillow) until the ring fills.',
+      hints:['Cup your hand over the camera, or press it gently into a cushion or pillow.','Hold it still for about two seconds.'] }
   ],
   clues: {
     window: { icon:'🪟', prop:'window', title:'The Staged Break-In',
       text:'Look at the glass: almost all of it fell <b>outside</b>, onto the porch. This window was broken from <b>inside</b> the house. Snagged on a jagged edge is a crumpled flyer, "GOLD RUSH PAWN: We buy watches," with pencil on the back:',
+      textFor:{ spot:'Shards of the den window, swept up and dumped <b>inside</b> the house. A burglar breaking in leaves glass outside, not in here: the window was broken from <b>inside</b>. Tangled in the glass is a crumpled flyer, "GOLD RUSH PAWN: We buy watches," with pencil on the back:' },
       evidence:'"owe Jax $200 by FRI!!!" with a doodled game controller and the tag "M4RC"',
       note:'There was no burglar. Someone inside faked the break-in, and "M4RC" is Marcus\'s gamer tag.' },
     mug: { icon:'💄', prop:'mug', title:'The Lipstick Mug',
@@ -467,7 +470,7 @@ const CASE = {
 // Only objects the camera recognises reliably. Anything else (boxes, people, odd shapes) is ignored.
 const LABEL = { 'tv':'TV','laptop':'laptop','refrigerator':'fridge','cup':'cup','wine glass':'glass','bottle':'bottle','bowl':'bowl',
   'vase':'vase','potted plant':'plant','clock':'clock','teddy bear':'stuffed animal','couch':'couch','chair':'chair','bed':'bed','bench':'bench',
-  'dining table':'spot on your desk', 'book':'stack of papers' };
+};
 const PROP = Object.fromEntries(CASE.props.map(p => [p.id, p]));
 const MAX_AREAS = 5;
 
@@ -740,48 +743,12 @@ function updateSnapUI(){
   else if(!enough) setStatus(`${n} area${n > 1 ? 's' : ''} saved. Still need: <b>${missing.join('</b>, <b>') || 'a bit more'}</b>.`);
   else setStatus(full ? `${n} areas saved. Ready when you are!` : `${n} area${n > 1 ? 's' : ''} saved. Snap more, or start the case.`);
   m.classList.add('high'); $('status').classList.add('snap');
-  const canPoint = !enough && n >= 1 && missingIds.length && snapStills.some(Boolean);
   if(enough && (n >= 2 || full)){ m.style.display = 'block'; m.textContent = '🕵️ Hide the evidence & start'; m.onclick = manualDefault; }
-  else if(canPoint && (n >= 2 || full)){ const p = PROP[missingIds[0]]; m.style.display = 'block'; m.textContent = '👆 Point out ' + shortNeed(p); m.onclick = () => pointItOut(p.id); }
   else if(full){ m.style.display = 'block'; m.textContent = '↺ Clear photos & try again'; m.onclick = clearSnaps; }
   else m.style.display = 'none';
   $('shutter').style.display = full ? 'none' : 'block';
 }
 function canBuild(){ return !!assign(true); }
-function shortNeed(p){ return { window:'a screen', mug:'something to drink from', stand:'a plant, clock or vase', seat:'somewhere to sit' }[p.id] || 'it'; }
-// When the detector misses something (a matte-black tumbler), the player taps it in one of their photos.
-function pointItOut(pid){
-  const p = PROP[pid];
-  let html = `<div class="kicker">Point it out</div><h2 class="serif">👆 Where's ${shortNeed(p)}?</h2>
-    <p>The lens couldn't recognize it on its own. Tap it in one of your photos and I'll remember it by its look and what's around it.</p>`;
-  snapStills.forEach((s, i) => { if(s) html += `<p style="margin:14px 0 4px"><b>Area ${i+1}</b></p><img class="pointimg" data-i="${i}" src="${crop(s, [0, 0, s.width, s.height], 900).toDataURL('image/jpeg', .75)}" style="width:100%;border-radius:8px;cursor:crosshair;display:block">`; });
-  html += `<button class="sheetbtn alt" onclick="closeSheet()">Cancel</button><button class="sheetbtn alt" onclick="closeSheet();clearSnaps()">↺ Clear photos instead</button>`;
-  openSheet(html);
-  document.querySelectorAll('.pointimg').forEach(img => img.onclick = e => {
-    const r = img.getBoundingClientRect(); pointAt(+img.dataset.i, (e.clientX - r.left)/r.width, (e.clientY - r.top)/r.height, pid);
-  });
-}
-async function pointAt(areaIdx, fx, fy, pid){
-  const still = snapStills[areaIdx], W = still.width, H = still.height, px = fx*W, py = fy*H, p = PROP[pid];
-  $('analyzing').classList.add('on'); $('anaMsg').textContent = 'Looking at that spot…';
-  let box = null, cls = p.classes[0];
-  try{                                                        // ask the detector again around the tap, very gently
-    const S = Math.min(W, H)*.5, sx = Math.max(0, Math.min(W - S, px - S/2)), sy = Math.max(0, Math.min(H - S, py - S/2));
-    const c = document.createElement('canvas'); c.width = 640; c.height = 640; c.getContext('2d').drawImage(still, sx, sy, S, S, 0, 0, 640, 640);
-    const k = S/640, hit = (await model.detect(c, 30, .1)).map(d => ({ ...d, bbox:[sx + d.bbox[0]*k, sy + d.bbox[1]*k, d.bbox[2]*k, d.bbox[3]*k] }))
-      .filter(d => d.class !== 'person' && px >= d.bbox[0] && px <= d.bbox[0] + d.bbox[2] && py >= d.bbox[1] && py <= d.bbox[1] + d.bbox[3] && d.bbox[2]*d.bbox[3] < W*H*.25)
-      .sort((a, b) => (a.bbox[2]*a.bbox[3]) - (b.bbox[2]*b.bbox[3]));
-    if(hit.length){ box = hit[0].bbox; if(p.classes.includes(hit[0].class)) cls = hit[0].class; }
-  }catch(e){ console.log(e); }
-  if(!box){ const s = Math.min(W, H)*.22; box = [Math.max(0, px - s/2), Math.max(0, py - s*.6), s, s*1.2]; }
-  box[2] = Math.min(box[2], W - box[0]); box[3] = Math.min(box[3], H - box[1]);
-  let feat = null; try{ feat = itemFeatures(still, box, cls); }catch(e){}
-  const pad = [Math.max(0, box[0] - box[2]*.1), Math.max(0, box[1] - box[3]*.1), Math.min(W, box[2]*1.2), Math.min(H, box[3]*1.2)];
-  candidates.push({ area:areaIdx, cls, label:LABEL[cls] || 'item', score:.6, manual:true, pos:[+((box[0]+box[2]/2)/W).toFixed(3), +((box[1]+box[3]/2)/H).toFixed(3)],
-    img: crop(still, pad, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, box), feat });
-  $('analyzing').classList.remove('on'); closeSheet(); toast('Got it 👍'); logEvent('pointed out ' + cls + ' in area ' + (areaIdx + 1));
-  updateSnapUI();
-}
 function landscape(){ return innerWidth > innerHeight; }
 function clearSnaps(){ state.areas = []; state.cast = {}; candidates = []; snapStills = []; save(); $('areas').innerHTML = ''; $('manual').onclick = manualDefault; updateSnapUI(); }
 addEventListener('resize', () => { if(phase === 'snap') updateSnapUI(); });
@@ -803,7 +770,6 @@ $('shutter').onclick = async () => {
       still.getContext('2d').drawImage(video, vr[0], vr[1], vr[2], vr[3], 0, 0, still.width, still.height);
       thumb = crop(still, [0, 0, still.width, still.height], 240).toDataURL('image/jpeg', .6);
       gist = gistOf(still, [0, 0, still.width, still.height]);
-      snapStills[idx] = still;
       found = await studyStill(still, idx);
     }
   }catch(e){ console.log(e); }
@@ -850,33 +816,51 @@ async function studyStill(still, areaIdx){
     .map(g => ({ c:g.cls, x:+((g.bbox[0] + g.bbox[2]/2)/W).toFixed(3), y:+((g.bbox[1] + g.bbox[3]/2)/H).toFixed(3) }));
   const DRINK = ['cup','bottle','wine glass','vase','bowl'];        // small and often borderline: accept them a little more easily
   const keep = groups.filter(g => (DRINK.includes(g.cls) ? (g.votes >= 2 || g.best >= .35) : ((g.votes >= 2 && g.best >= .4) || g.best >= .55)) && (g.bbox[2]*g.bbox[3]) / (W*H) > .006);
-  keep.forEach(g => { if(g.cls === 'dining table'){ const s = deskSpot(still, g.bbox, keep.filter(o => o !== g).map(o => o.bbox)); if(s) g.bbox = s; else g.drop = true; } });
   return keep.filter(g => !g.drop).map(g => {
     const b = g.bbox, px = b[2]*.1, py = b[3]*.1, x = Math.max(0, b[0]-px), y = Math.max(0, b[1]-py);
     const vb = [x, y, Math.min(W-x, b[2]+2*px), Math.min(H-y, b[3]+2*py)];
     let feat = null; try{ feat = itemFeatures(still, b, g.cls); }catch(e){ console.log(e); }
     return { area:areaIdx, cls:g.cls, label:LABEL[g.cls], score:g.best * Math.min(1.2, .8 + .1*g.votes), pos:[+((b[0]+b[2]/2)/W).toFixed(3), +((b[1]+b[3]/2)/H).toFixed(3)],
-             img: crop(still, vb, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, b), feat };
-  });
+             img: crop(still, vb, 200).toDataURL('image/jpeg', .7), hist: fingerprint(still, b), feat, bbox:b };
+  }).concat(findSpots(still, areaIdx, lmGroups));
+}
+// The game's own hiding spots: places with enough detail to be recognised again (papers, clutter,
+// patterned things), preferring surfaces like desks, tables and couches, spread out across the photo.
+const FRIENDLY = { 'tv':'TV','laptop':'laptop','keyboard':'keyboard','mouse':'mouse','cell phone':'phone','book':'papers','cup':'cup',
+  'bottle':'bottle','chair':'chair','couch':'couch','potted plant':'plant','clock':'clock','remote':'remote','bed':'bed','vase':'vase',
+  'suitcase':'case','backpack':'backpack','handbag':'bag','refrigerator':'fridge','microwave':'microwave','sink':'sink','oven':'oven','scissors':'scissors' };
+function findSpots(still, areaIdx, lm){
+  if(!hasFlow()) return [];
+  const W = still.width, H = still.height, sc = Math.min(1, 640/W), g = grayFrom(still, 0, 0, W, H, Math.round(W*sc));
+  const k = featuresOf(g, 1400).pts, gw = g.cols, gh = g.rows;
+  const surf = lm.filter(x => ['dining table','couch','bed','bench'].includes(x.cls)).map(x => x.bbox);
+  const cand = [];
+  for(const f of [.17, .23]){
+    const ww = gw*f, wh = ww*.85;
+    for(let y = gh*.18; y + wh <= gh; y += wh*.33) for(let x = 0; x + ww <= gw; x += ww*.33){
+      const cells = new Array(9).fill(0); let n = 0;
+      for(const p of k) if(p.x >= x && p.x < x + ww && p.y >= y && p.y < y + wh){ n++; cells[Math.min(2, (3*(p.x - x)/ww)|0) + 3*Math.min(2, (3*(p.y - y)/wh)|0)]++; }
+      if(n < 35 || cells.filter(c => c >= 2).length < 6) continue;          // enough detail, and spread out (not one tiny cluster)
+      const box = [x/sc, y/sc, ww/sc, wh/sc], onSurf = surf.some(s => inside(box, s) > .6);
+      cand.push({ box, n, score: n * (onSurf ? 1.5 : 1) * (y/gh > .45 ? 1.15 : 1), onSurf });
+    }
+  }
+  cand.sort((a, b) => b.score - a.score);
+  const picks = [];
+  for(const c of cand){ if(picks.length >= 3) break; if(picks.every(p => iou(p.box, c.box) < .02 && inside(c.box, p.box) < .1)) picks.push(c); }
+  return picks.map(c => {
+    const b = c.box, cx = b[0] + b[2]/2, cy = b[1] + b[3]/2;
+    const near = lm.filter(x => FRIENDLY[x.cls] && !['dining table','couch','bed','bench'].includes(x.cls))
+      .sort((a, z) => Math.hypot(a.bbox[0] + a.bbox[2]/2 - cx, a.bbox[1] + a.bbox[3]/2 - cy) - Math.hypot(z.bbox[0] + z.bbox[2]/2 - cx, z.bbox[1] + z.bbox[3]/2 - cy))[0];
+    const surfName = c.onSurf ? (lm.find(x => ['dining table','couch','bed','bench'].includes(x.cls) && inside(b, x.bbox) > .6).cls === 'dining table' ? 'on your desk' : 'on your ' + lm.find(x => ['couch','bed','bench'].includes(x.cls) && inside(b, x.bbox) > .6).cls) : '';
+    const label = [surfName, near ? 'near the ' + FRIENDLY[near.cls] : ''].filter(Boolean).join(', ') || 'in area ' + (areaIdx + 1);
+    let feat = null; try{ feat = itemFeatures(still, b, 'spot'); }catch(e){ console.log(e); }
+    return { area:areaIdx, cls:'spot', label, score:.45 + Math.min(.3, c.n/500), manual:true, bbox:b,
+      pos:[+(cx/W).toFixed(3), +(cy/H).toFixed(3)], img: crop(still, b, 220).toDataURL('image/jpeg', .72), hist: fingerprint(still, b), feat };
+  }).filter(s => s.feat);
 }
 
 // Secretly match props to real items, spreading them across different areas.
-// The detector sees a desk as one huge box. Pick the most detailed patch of its top surface instead
-// (papers, candy, a notebook), away from other detected things, so a prop sits on real stuff, not bare wood.
-function deskSpot(still, tb, others){
-  if(!hasFlow()) return null;
-  const sc = Math.min(1, 640 / tb[2]), g = grayFrom(still, tb[0], tb[1], tb[2], tb[3], Math.max(64, Math.round(tb[2]*sc)));
-  const k = featuresOf(g, 600).pts, gw = g.cols, gh = g.rows;
-  const ww = gw*.24, wh = gh*.34;                              // spot size: about a quarter of the desk width
-  let best = null, bestN = 0;
-  for(let y = gh*.25; y + wh <= gh; y += wh*.25) for(let x = 0; x + ww <= gw; x += ww*.25){
-    const box = [tb[0] + x/sc, tb[1] + y/sc, ww/sc, wh/sc];
-    if(others.some(o => iou(o, box) > .08 || inside(box, o) > .25)) continue;   // keep clear of the laptop, cup, chair...
-    let n = 0; for(const p of k) if(p.x >= x && p.x < x + ww && p.y >= y && p.y < y + wh) n++;
-    if(n > bestN){ bestN = n; best = box; }
-  }
-  return bestN >= 25 ? best : null;                            // only a spot with real stuff on it
-}
 function inside(a, b){                                         // how much of box a lies within box b
   const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), x2 = Math.min(a[0]+a[2], b[0]+b[2]), y2 = Math.min(a[1]+a[3], b[1]+b[3]);
   return Math.max(0, x2-x1) * Math.max(0, y2-y1) / (a[2]*a[3] + 1e-6);
@@ -886,10 +870,12 @@ function inside(a, b){                                         // how much of bo
 let missing = [], missingIds = [], snapStills = [];
 function assign(dry){
   const pool = candidates.slice().sort((a,b) => b.score - a.score), used = new Set(), areaUse = {}, cast = {}, chosen = [];
-  const key = c => c.area + ':' + c.cls;
+  const key = c => c.area + ':' + c.cls + ':' + (c.bbox ? c.bbox.map(Math.round).join(',') : '');
   // the same couch photographed in two areas is still one couch
   const sameThing = (a, b) => a.cls === b.cls && a.hist && b.hist && similarity(a.hist, b.hist) > .75;
-  const clash = c => chosen.some(x => x === c || sameThing(c, x));
+  // overlapping photos can show the same real spot twice: same description + same look = same place
+  const samePlace = (a, b) => a.cls === 'spot' && b.cls === 'spot' && a.area !== b.area && a.label === b.label && a.hist && b.hist && similarity(a.hist, b.hist) > .8;
+  const clash = c => chosen.some(x => x === c || samePlace(c, x) || (c.cls !== 'spot' && x.cls !== 'spot' && sameThing(c, x)) || (c.area === x.area && c.bbox && x.bbox && (iou(c.bbox, x.bbox) > .03 || inside(c.bbox, x.bbox) > .3 || inside(x.bbox, c.bbox) > .3)));
   const options = p => pool.filter(c => p.classes.includes(c.cls));
   const order = CASE.props.slice().sort((a, b) => options(a).length - options(b).length);
   missing = CASE.props.filter(p => !options(p).length).map(p => p.need); missingIds = CASE.props.filter(p => !options(p).length).map(p => p.id);
@@ -1014,7 +1000,7 @@ function seedPoints(F, inside, gridQuad){
   F.n = n;
 }
 // flat things (a TV) can use points right up to their edges; rounded things only their middle, away from the background
-function seedMargin(pid){ return PROP[pid].fit === 'fill' ? .08 : .22; }
+function seedMargin(pid){ const c = state.cast[pid]; return PROP[pid].fit === 'fill' || (c && c.cls === 'spot') ? .08 : .22; }
 function finishLock(pid){
   const F = flow[pid];
   F.baseRef = placeRect(propFit(pid), F.lockBox);
@@ -1090,7 +1076,7 @@ const FRAME_WIDTHS = [480, 760];                               // the live frame
 function itemFeatures(src, bb, cls){
   if(!hasFlow()) return null;
   const SW = src.width || src.videoWidth, SH = src.height || src.videoHeight;
-  const inset = ['tv','laptop','refrigerator'].includes(cls) ? 0 : .18;
+  const inset = ['tv','laptop','refrigerator','spot'].includes(cls) ? 0 : .18;
   const b = [bb[0] + bb[2]*inset, bb[1] + bb[3]*inset, bb[2]*(1-2*inset), bb[3]*(1-2*inset)];
   const out = [], big = Math.max(b[2], b[3]), inFrame = big * FRAME_WIDTHS[0] / SW;   // its size in the smaller live frame
   const sizes = [...new Set([.8, 1.15, 1.6, 2.3].map(k => Math.round(Math.max(64, Math.min(big*1.5, inFrame*k)))))];
@@ -1277,7 +1263,7 @@ function trackFrame(){
       for(let j = 0; j < idx.length; j++) if(keep[j]){ const i = idx[j];
         F.ref[n*2] = F.ref[i*2]; F.ref[n*2+1] = F.ref[i*2+1]; F.prev[n*2] = F.cur[i*2]; F.prev[n*2+1] = F.cur[i*2+1]; n++; }
       F.n = n; F.coast = [0, 0]; F.frames++;
-      if(p.fit !== 'fill' && Date.now() - (F.lastConfirm || 0) > 3000) return loseFlow(p.id, 'detector no longer sees a ' + (state.cast[p.id] ? state.cast[p.id].label : 'thing') + ' there');
+      if(p.fit !== 'fill' && Date.now() - (F.lastConfirm || 0) > 3000) return loseFlow(p.id, state.cast[p.id] && state.cast[p.id].manual ? 'its area is no longer in view' : 'detector no longer sees a ' + (state.cast[p.id] ? state.cast[p.id].label : 'thing') + ' there');
       if(Date.now() - (F.lastVerify || 0) > 500 && state.cast[p.id] && state.cast[p.id].hist){
         F.lastVerify = Date.now();
         const vb = flowBoxVideo(p.id), mm = seedMargin(p.id), inner = [vb[0] + vb[2]*mm, vb[1] + vb[3]*mm, vb[2]*(1-2*mm), vb[3]*(1-2*mm)];
@@ -1485,6 +1471,8 @@ function practiceLens(target){
   if(elapsed() < 2500) return;
   const tr = track[target]; tr.t = boxes[target]; if(!tr.c) tr.c = tr.t.slice(); tr.hits = 8; tr.last = Date.now(); tr.luma = 110;
 }
+// where the evidence is, in words: "in your cup" or "on your desk, near the keyboard"
+function hiddenWhere(pid){ const c = state.cast[pid]; if(!c) return ''; return c.cls === 'spot' ? c.label : 'in your ' + c.label; }
 function propFit(pid){ const p = PROP[pid], c = state.cast[pid]; return c && p.fitFor && p.fitFor[c.cls] ? Object.assign({}, p, p.fitFor[c.cls]) : p; }
 function placeRect(p, r){
   const [x, y, w, h] = r;
@@ -1672,6 +1660,7 @@ function startStep(){
   $('leadText').innerHTML = st.lead;
   $('leadThumb').style.display = 'none';
   $('helpBtn').style.display = 'block';
+  if(st.type === 'find' || st.clue){ const pid = st.prop || CASE.clues[st.clue].prop, im = $('prop-' + pid).querySelector('img'), src = propFit(pid).img; if(!im.src.endsWith(src)) im.src = src; }
   if(st.type === 'find'){ $('prop-' + st.prop).classList.add('target'); $('heat').style.display = 'block'; heat = 0; }
   if(st.type === 'red') $('reticle').style.display = 'block';
   if(st.type === 'dark' || st.type === 'gap'){
@@ -1690,11 +1679,11 @@ function startStep(){
 }
 function tickFind(st){
   const isSeen = seen(st.prop);
-  if(isSeen) setStatus(`<b style="color:#f3c768">${PROP[st.prop].name}</b>! Tap it to examine.`);
+  if(isSeen) setStatus(`<b style="color:#f3c768">${propFit(st.prop).name}</b>! Tap it to examine.`);
   else if(heat > .7) setStatus('You\'re close… look carefully at what\'s in front of you');
   else if(heat > .45) setStatus('Warmer… keep sweeping this area');
   else setStatus(practice ? 'Practice mode: searching…' : 'Walk between your areas and sweep slowly');
-  if(!isSeen && elapsed() > 60000 && !practice && hintLevel >= 3){ const m = $('manual'); m.style.display = 'block'; m.textContent = `✋ I'm pointing at my ${itemName(st.prop)}`; }
+  if(!isSeen && elapsed() > 60000 && !practice && hintLevel >= 3){ const m = $('manual'); m.style.display = 'block'; m.textContent = '✋ I found it'; }
   else if(isSeen) $('manual').style.display = 'none';
 }
 function tapProp(){
@@ -1703,8 +1692,8 @@ function tapProp(){
   if(!state.revealed.includes(st.prop)){ state.revealed.push(st.prop); save(); }
   if(st.clue) return awardClue(st.clue);
   if(st.beat){
-    openSheet(`<div class="kicker">Hidden in your ${itemName(st.prop)}</div><h2 class="serif">${PROP[st.prop].icon} ${st.beat.title}</h2>
-      <img class="evphoto" src="${PROP[st.prop].img}"><p>${st.beat.text}</p>
+    openSheet(`<div class="kicker">Hidden ${hiddenWhere(st.prop)}</div><h2 class="serif">${PROP[st.prop].icon} ${st.beat.title}</h2>
+      <img class="evphoto" src="${propFit(st.prop).img}"><p>${st.beat.text}</p>
       <button class="sheetbtn" id="beatGo">Do it →</button>`);
     $('beatGo').onclick = () => { closeSheet(); nextStep(); };
   } else nextStep();
@@ -1755,15 +1744,15 @@ function showInk(clueId){
   $('inkBtn').onclick = () => { $('ink').classList.remove('on'); $('practiceBg').style.filter = ''; awardClue(clueId); };
 }
 function awardClue(clueId){
-  const clue = CASE.clues[clueId], p = PROP[clue.prop];
+  const clue = CASE.clues[clueId], p = propFit(clue.prop), cc = state.cast[clue.prop];
   if(!state.found.includes(clueId)) state.found.push(clueId);
   state.step++; save(); updateHUD();
   openSheet(`
     <div class="kicker">Evidence bagged · ${state.found.length} of ${CASE.clueOrder.length}</div>
     <h2 class="serif">${clue.icon} ${clue.title}</h2>
     <img class="evphoto" src="${p.img}">
-    <p style="font-size:13px;color:#6b5c45;margin-top:-4px">Hidden in your <b>${itemName(clue.prop)}</b></p>
-    <p>${clue.text}</p>
+    <p style="font-size:13px;color:#6b5c45;margin-top:-4px">Hidden <b>${hiddenWhere(clue.prop)}</b></p>
+    <p>${(clue.textFor && cc && clue.textFor[cc.cls]) || clue.text}</p>
     <div class="evidence serif">${clue.evidence}</div>
     <p><span class="tag">DETECTIVE'S NOTE</span><br>${clue.note}</p>
     <button class="sheetbtn" id="contBtn">${state.step >= CASE.steps.length ? 'I\'ve got everything →' : 'Next lead →'}</button>`);
@@ -1786,10 +1775,10 @@ function allFound(){
 /* ======================================================================
    NOTEBOOK (only shows what you've discovered) + FINAL REVEAL BOARD
    ====================================================================== */
-function pinHTML(p){ const c = state.cast[p.id];
+function pinHTML(p){ const c = state.cast[p.id], f = propFit(p.id);
   return `<div class="pin">${c && c.img ? `<img src="${c.img}">` : `<div class="ph">📦</div>`}
-    <span class="arrow">➜</span><span class="swap" style="background-image:url(${p.img})"></span>
-    <b>${p.name}</b><small>your ${c ? c.label : '?'}</small></div>`; }
+    <span class="arrow">➜</span><span class="swap" style="background-image:url(${f.img})"></span>
+    <b>${f.name}</b><small>${c ? hiddenWhere(p.id) : '?'}</small></div>`; }
 function boardHTML(onlyRevealed){
   const list = CASE.props.filter(p => !onlyRevealed || state.revealed.includes(p.id));
   return list.length ? `<div class="board">${list.map(pinHTML).join('')}</div>` : '';
@@ -1800,7 +1789,7 @@ $('nbBtn').onclick = () => {
   const rb = boardHTML(true); if(rb) html += `<h4>Discovered so far</h4>${rb}`;
   html += `<h4>Evidence</h4>`;
   CASE.clueOrder.forEach((id, i) => {
-    const c = CASE.clues[id], p = PROP[c.prop];
+    const c = CASE.clues[id], p = propFit(c.prop);
     if(state.found.includes(id)) html += `<div class="nbitem"><img src="${p.img}" style="object-fit:contain;background:#2a2219"><div><b>${c.icon} ${c.title}</b><small><i>${c.evidence}</i></small><small style="margin-top:4px">${c.note}</small></div></div>`;
     else html += `<div class="nbitem locked"><div class="ph">❓</div><div><b>Clue ${i+1}</b><small>Still hidden somewhere…</small></div></div>`;
   });
@@ -1822,7 +1811,7 @@ $('helpBtn').onclick = () => {
       const c = state.cast[st.prop], area = state.areas[c.area];
       list = [st.hint1,
         `It's hidden in <b>Area ${c.area + 1}</b>.` + (area && area.thumb ? `<img class="areahint" src="${area.thumb}">` : ''),
-        `Point your lens at your <b>${c.label}</b>` + (c.img ? `<img class="areahint" src="${c.img}" style="width:50%">` : '')];
+        (c.cls === 'spot' ? `Look <b>${c.label}</b>, right here:` : `Point your lens at your <b>${c.label}</b>`) + (c.img ? `<img class="areahint" src="${c.img}" style="width:60%">` : '')];
     } else list = st.hints || [];
   }
   let html = `<div class="kicker">The Helper</div><h2 class="serif">💡 A little nudge</h2>`;
