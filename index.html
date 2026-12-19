@@ -919,14 +919,16 @@ $('shutter').onclick = async () => {
 let lastLandmarks = [];
 async function studyStill(still, areaIdx){
   const W = still.width, H = still.height, raw = [], rawAll = [];
+  let pass = 0;
   const run = async (sx, sy, sw, sh) => {
+    const whole = pass++ === 0;
     const c = document.createElement('canvas'); const sc = Math.min(1, 960 / Math.max(sw, sh));
     c.width = Math.round(sw*sc); c.height = Math.round(sh*sc);
     c.getContext('2d').drawImage(still, sx, sy, sw, sh, 0, 0, c.width, c.height);
     const preds = await model.detect(c, 25, .3);
     preds.forEach(p => { if(p.class === 'person') return;
       const d = { cls:p.class, score:p.score, bbox:[sx + p.bbox[0]/sc, sy + p.bbox[1]/sc, p.bbox[2]/sc, p.bbox[3]/sc] };
-      rawAll.push(d); if(LABEL[p.class]) raw.push(d); });
+      d.whole = whole; rawAll.push(d); if(LABEL[p.class]) raw.push(d); });
   };
   const spots = [[0, 0, W, H]];
   for(const [fx, fy] of [[0,0],[.4,0],[0,.4],[.4,.4]]) spots.push([W*fx, H*fy, W*.6, H*.6]);            // 4 views at 1.7× zoom
@@ -942,10 +944,11 @@ async function studyStill(still, areaIdx){
   const lmGroups = [];
   rawAll.sort((a,b) => b.score - a.score).forEach(d => {
     const g = lmGroups.find(g => g.cls === d.cls && iou(g.bbox, d.bbox) > .35);
-    if(g){ g.votes++; g.best = Math.max(g.best, d.score); } else lmGroups.push({ ...d, votes:1, best:d.score });
+    if(g){ g.votes++; g.best = Math.max(g.best, d.score); g.whole = g.whole || d.whole; } else lmGroups.push({ ...d, votes:1, best:d.score });
   });
+  // s:1 = seen in the whole photo, so the hunt's whole-view look can see it too (books, a mouse etc. may only show up zoomed in)
   lastLandmarks = lmGroups.filter(g => g.votes >= 2 || g.best >= .5)
-    .map(g => ({ c:g.cls, x:+((g.bbox[0] + g.bbox[2]/2)/W).toFixed(3), y:+((g.bbox[1] + g.bbox[3]/2)/H).toFixed(3) }));
+    .map(g => ({ c:g.cls, x:+((g.bbox[0] + g.bbox[2]/2)/W).toFixed(3), y:+((g.bbox[1] + g.bbox[3]/2)/H).toFixed(3), s:g.whole ? 1 : 0 }));
   const DRINK = ['cup','bottle','wine glass','vase','bowl'];        // small and often borderline: accept them a little more easily
   const keep = groups.filter(g => (DRINK.includes(g.cls) ? (g.votes >= 2 || g.best >= .35) : ((g.votes >= 2 && g.best >= .4) || g.best >= .55)) && (g.bbox[2]*g.bbox[3]) / (W*H) > .006);
   return keep.filter(g => !g.drop).map(g => {
@@ -1477,12 +1480,14 @@ function sameKind(a, b){ return a === b || KIND.some(g => g.includes(a) && g.inc
 let recentDets = [];
 function areaEvidence(pid){
   const cast = state.cast[pid], A = cast && state.areas[cast.area]; if(!A || !A.lm) return null;
-  const L = A.lm.filter(l => !(sameKind(l.c, cast.cls) && cast.pos && Math.hypot(l.x - cast.pos[0], l.y - cast.pos[1]) < .08));   // not the item itself
+  const all = A.lm.filter(l => !(sameKind(l.c, cast.cls) && cast.pos && Math.hypot(l.x - cast.pos[0], l.y - cast.pos[1]) < .08));   // not the item itself
+  const strong = all.filter(l => l.s);
+  const L = strong.length >= 2 ? strong : all;
   if(L.length < 2) return null;
   const want = {}; L.forEach(l => want[l.c] = (want[l.c] || 0) + 1);
   let seen = 0;
   for(const c in want){ let most = 0; recentDets.forEach(f => most = Math.max(most, f.preds.filter(p => p.class === c).length)); seen += Math.min(want[c], most); }
-  return { seen, total:L.length, ok: seen >= Math.max(2, Math.ceil(L.length*.5)), L };
+  return { seen, total:L.length, ok: seen >= Math.max(2, Math.ceil(L.length*(L === strong ? .4 : .5))), L };
 }
 // Is this candidate on the same side of the landmarks as the item was in the photo? (stops a different cup elsewhere)
 function layoutOK(ev, pid, cand, preds){
@@ -1548,7 +1553,9 @@ async function tickLens(){
   devView.preds = preds.filter(p => LABEL[p.class]); devView.predsAll = preds; devView.predsAt = Date.now();
   recentDets.push({ t:Date.now(), preds }); recentDets = recentDets.filter(f => Date.now() - f.t < 1600);
   const ev = target ? areaEvidence(target) : null; devView.area = ev;
-  if(target && state.cast[target].manual && flow[target].on && (!ev || ev.ok)) flow[target].lastConfirm = Date.now();   // pointed-out items stay while their area is in view
+  const focusId = target || (st.clue ? CASE.clues[st.clue].prop : null);
+  const fev = focusId && focusId !== target ? areaEvidence(focusId) : ev;
+  if(focusId && state.cast[focusId] && state.cast[focusId].manual && flow[focusId].on && (!fev || fev.ok || fev.seen >= 1)) flow[focusId].lastConfirm = Date.now();   // a found hiding spot stays while its area is in view
   const relaxed = elapsed() > 45000;
   watching.forEach(p => {
     const cast = state.cast[p.id], tr = track[p.id], F = flow[p.id];
@@ -1597,7 +1604,7 @@ async function tickLens(){
 const SMALL = ['cup','wine glass','bottle','vase','bowl','potted plant','clock','teddy bear'];
 let zoomTick = 0, zoomCan = null;
 function zoomRegion(watching, src){
-  const p = watching.find(q => { const c = state.cast[q.id]; return c && !c.manual && PROP[q.id].fit !== 'fill' && SMALL.includes(c.cls); });
+  const p = watching.find(q => { const c = state.cast[q.id]; return c && (c.manual || (PROP[q.id].fit !== 'fill' && SMALL.includes(c.cls))); });
   if(!p) return null;
   const W = src.videoWidth || src.width, H = src.videoHeight || src.height, F = flow[p.id];
   let r;
