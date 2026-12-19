@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Midnight Pocket Watch · case file</title>
+<meta name="description" content="The Art of Detection, case 001, played without a camera: open evidence envelopes, collect clues in your notebook, and name who really took Grandpa Walter's pocket watch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@400;600;800&family=Courier+Prime:wght@400;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--wood:#22160e;--wood2:#2e1f15;--bar:#170e08;--paper:#efe5cf;--paper2:#e4d6b6;--ink:#2a231d;--muted:#6b5d4f;--red:#b8322a;--brass:#c79a45;--light:#f3e9d6;--teal:#3d6b74}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--wood);color:var(--light);font:16px/1.55 Bitter,Georgia,serif;overflow:hidden}
+h1,h2,h3{font-family:Bitter,Georgia,serif;font-weight:800;line-height:1.05;margin:0}
+button{font:600 16px Bitter,Georgia,serif;min-height:44px;padding:10px 18px;border-radius:4px;border:0;cursor:pointer;background:var(--brass);color:#1d130b}
+button.ghost{background:transparent;color:var(--light);border:2px solid #6b4f3a}
+button:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.paper{background:var(--paper);color:var(--ink);border-radius:3px;padding:clamp(16px,3vw,28px);box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.type{font-family:"Courier Prime",Courier,monospace}
+.hand{font-family:Caveat,cursive;font-size:1.35em;line-height:1.25;color:#1f3a6b}
+.fine{font-size:14px;color:var(--muted)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.top{display:flex;align-items:center;gap:12px;padding:10px max(16px,env(safe-area-inset-left,0px)) 10px max(16px,env(safe-area-inset-right,0px));padding-top:max(10px,env(safe-area-inset-top,0px));background:var(--bar);border-bottom:1px solid #3d2a1c}
+.top b{font-weight:800;font-size:17px;white-space:nowrap}
+.top .prog{margin-left:auto;font-size:14px;color:#cdbfa8;text-align:right}
+.main{overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch}
+.view{display:none;padding:16px max(16px,4vw) 32px}
+.view.on{display:block}
+.inner{max-width:1000px;margin:0 auto}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bar);border-top:1px solid #3d2a1c;padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs button{background:transparent;color:#a8987f;border-radius:0;min-height:60px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;position:relative}
+.tabs button svg{width:24px;height:24px}
+.tabs button[aria-current=page]{color:var(--brass)}
+.tabs button[aria-current=page]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;background:var(--brass);border-radius:0 0 3px 3px}
+.tabs button.dim{opacity:.55}
+.tabs .dot{position:absolute;top:8px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--red);display:none}
+.tabs .has .dot{display:block}
+</style>
+<div class="app">
+<header class="top">
+ <b>The Art of Detection</b>
+ <span class="prog" id="prog"></span>
+</header>
+
+<main class="main" id="main">
+
+<!-- DESK -->
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:center;margin-bottom:18px}
+.hero .pic{border-radius:6px;overflow:hidden;aspect-ratio:16/9;background:#0d1420}
+.hero .pic svg{width:100%;height:100%;display:block}
+.hero h1{font-size:clamp(30px,5vw,46px)}
+.kick{color:var(--brass);font-weight:600;margin:0 0 8px;font-size:15px}
+.hero p.brief{margin:10px 0 0;color:#e6dac4}
+@media(max-width:720px){.hero{grid-template-columns:1fr}.hero .pic{order:-1;aspect-ratio:2/1}}
+.hero.compact{grid-template-columns:1fr;margin-bottom:10px}.hero.compact .pic,.hero.compact .brief,.hero.compact .kick,.hero.compact details{display:none}.hero.compact h1{font-size:clamp(22px,3.5vw,28px)}.hero.compact .modes{margin-top:8px}
+details.more{margin-top:10px}
+details.more summary{cursor:pointer;color:var(--brass);font-weight:600;min-height:44px;display:flex;align-items:center}
+details.more ol{margin:6px 0 0;padding-left:22px}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.modes button{background:transparent;color:var(--light);border:2px solid #6b4f3a;padding:8px 14px}
+.modes button[aria-pressed=true]{background:var(--brass);color:#1d130b;border-color:var(--brass)}
+.modeinfo{color:#cdbfa8;font-size:14px;margin:6px 0 0}
+.lead{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;background:var(--paper);color:var(--ink);border-left:6px solid var(--red);border-radius:4px;padding:14px 16px;margin:8px 0 22px;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.lead div{flex:1 1 240px}
+.lead .k{font-weight:800;color:var(--red);font-size:14px;margin:0}
+.lead p{margin:2px 0 0;font-size:17px}
+.env{margin-bottom:22px}
+.envh{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:10px}
+.envh h2{font-size:clamp(22px,3vw,28px)}
+.envh span{color:var(--brass);font-size:14px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
+.tile{display:flex;align-items:center;gap:12px;text-align:start;background:var(--paper);color:var(--ink);border-radius:4px;padding:12px;min-height:64px;box-shadow:0 4px 10px rgba(0,0,0,.35);font-weight:600}
+.tile:hover{background:#fff6e0}
+.tile .l{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--red);color:#fff;font:700 16px "Courier Prime",monospace}
+.tile .t{flex:1}
+.tile .s{flex:none;font-size:13px;font-weight:400;color:var(--muted)}
+.tile.read .l{background:#8a7a66}
+.tile.read .s{color:#3d7a4a}
+.seal{position:relative;background:#c9a86a;color:#2a1b10;border-radius:4px;padding:clamp(64px,9vw,84px) clamp(16px,4vw,32px) 20px;box-shadow:0 12px 26px rgba(0,0,0,.5);overflow:hidden}
+.seal .flap{position:absolute;inset:0 0 auto 0;height:clamp(54px,8vw,72px);background:#b8955a;clip-path:polygon(0 0,100% 0,50% 100%)}
+.seal .flap::after{content:"";position:absolute;left:50%;bottom:-2px;width:42px;height:42px;margin-left:-21px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#d24a3c,#8e1f17)}
+.seal h2{font-size:clamp(22px,3vw,28px);color:#2a1b10}
+.seal .no-l{color:#6b3a1a;font-weight:600;font-size:14px;margin:0 0 4px}
+.seal p{margin:8px 0}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px;margin-top:10px}
+.opts button{text-align:start;border:2px solid #7a5a32;background:#efe5cf;color:#2a1b10}
+.opts button:hover{background:#fff6e0}
+.opts button.no{border-color:var(--red);background:#f1d2c9}
+.sealmsg{min-height:1.5em;font-weight:600}
+.seal.opening{animation:openup .7s ease-in forwards}
+@keyframes openup{to{opacity:0;transform:translateY(-10px) scale(.98)}}
+.later{background:var(--wood2);border:2px dashed #5a4030;border-radius:4px;padding:16px;color:#cdbfa8}
+.later h2{font-size:22px;color:#cdbfa8;margin-bottom:4px}
+.deskfoot{margin-top:28px;padding-top:16px;border-top:1px solid #3d2a1c;color:#a8987f;font-size:14px}
+.deskfoot button{font-size:14px;padding:8px 14px}
+.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 6px var(--brass)}100%{box-shadow:0 0 0 0 transparent}}
+</style>
+<section class="view" id="v-desk" aria-label="Case desk">
+ <div class="inner">
+  <div class="hero" id="hero">
+   <div>
+    <p class="kick">Case file 001 · Elm Row Police</p>
+    <h1>The Midnight Pocket Watch</h1>
+    <p class="brief">During last night's storm the power went out at the Hale house. When the candles were lit, Grandpa Walter's gold pocket watch was gone and the den window was smashed. The sergeant says a burglar did it. Is he right?</p>
+    <details class="more"><summary>Your assignment</summary>
+     <p style="margin:4px 0">Work out who took the watch, then prove it:</p>
+     <ol><li>Who took the watch, and how?</li><li>What evidence clears each of the other suspects?</li></ol>
+    </details>
+    <div class="modes" role="group" aria-label="Difficulty"><button type="button" data-mode="normal" aria-pressed="true">Normal</button><button type="button" data-mode="easy" aria-pressed="false">Easy, with a partner</button></div>
+    <p class="modeinfo" id="modeinfo"></p>
+   </div>
+   <div class="pic"><svg viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice" role="img" aria-label="The Hale house at night in a storm. The power is out, a candle glows in one window and the den window is smashed">
+ <defs>
+  <linearGradient id="lsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1019"/><stop offset="1" stop-color="#26304a"/></linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+ </defs>
+ <rect width="600" height="420" fill="url(#lsky)"/>
+ <path d="M470 0 L452 60 L470 60 L444 130" stroke="#e9e2cc" stroke-width="3" fill="none" opacity=".75"/>
+ <g stroke="#9fb0c8" stroke-width="1.4" opacity=".35"><path d="M40 20 l-10 34 M120 60 l-10 34 M200 10 l-10 34 M280 70 l-10 34 M360 30 l-10 34 M520 90 l-10 34 M560 20 l-10 34 M80 150 l-10 34 M540 180 l-10 34"/></g>
+ <path d="M120 170 L300 70 L480 170 Z" fill="#241a14"/>
+ <rect x="140" y="170" width="320" height="200" fill="#3a2a22"/>
+ <rect x="230" y="96" width="28" height="44" fill="#2e221b"/>
+ <g fill="#1a1411"><rect x="175" y="196" width="60" height="58"/><rect x="365" y="196" width="60" height="58"/></g>
+ <rect x="365" y="290" width="60" height="58" fill="#f2c66b"/>
+ <circle cx="395" cy="318" r="46" fill="url(#glow)" opacity=".55"/>
+ <rect x="392" y="318" width="6" height="18" fill="#f5efe0"/><path d="M395 309 q4 6 0 9 q-4 -3 0 -9z" fill="#ffb347"/>
+ <path d="M365 319 H425 M395 290 V348" stroke="#3a2a22" stroke-width="3"/>
+ <rect x="175" y="290" width="60" height="58" fill="#10141d"/>
+ <path d="M175 290 L196 312 L183 330 L205 348 M235 290 L214 318 L232 336 M190 290 L204 306 L222 296" stroke="#9fb0c8" stroke-width="2" fill="none"/>
+ <rect x="285" y="296" width="34" height="74" fill="#1b1410"/>
+ <rect x="130" y="370" width="340" height="12" fill="#1b1410"/>
+ <g fill="#9fb0c8" opacity=".55"><path d="M168 376 l6 -3 l3 4 z M246 378 l-5 -4 l6 -1z M226 374 l4 4 l-6 1z"/></g>
+ <text x="302" y="290" fill="#9fb0c8" font-family="Bitter,serif" font-size="12" text-anchor="middle">14</text>
+ <rect x="0" y="382" width="600" height="38" fill="#151110" opacity=".92"/>
+ <text x="300" y="406" fill="#9fb0c8" font-family="Bitter,serif" font-size="15" text-anchor="middle">14 Elm Row · the night of the storm</text>
+</svg></div>
+  </div>
+  <div class="lead" id="lead"><div><p class="k">Current lead</p><p id="leadtxt"></p></div><button type="button" id="leadgo"></button></div>
+  <div id="envs"></div>
+  <div class="deskfoot">
+   <p style="margin:0 0 10px">All people, places and events in this case are fictional.</p>
+   <p style="margin:0 0 12px"><a href="index.html" style="color:var(--brass);font-weight:600">📸 Play with your camera instead</a>: the evidence hides in your own home.</p>
+   <button id="reset" type="button" class="ghost">Start the case over</button>
+   <span id="resetask" hidden> Erase your progress, notes and chat? <button id="resetyes" type="button">Yes, start over</button> <button id="resetno" type="button" class="ghost">Cancel</button></span>
+  </div>
+ </div>
+</section>
+
+<!-- EXHIBIT -->
+<style>
+.exbar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.exbar button{padding:8px 14px}
+.exbar span{margin-left:auto;color:#cdbfa8;font-size:14px;text-align:right}
+.exh{display:none}
+.exh.cur{display:block}
+.tag{display:inline-block;background:var(--red);color:#fff;font:700 14px "Courier Prime",monospace;padding:3px 10px;border-radius:2px;margin-bottom:10px}
+.exh h2{font-size:clamp(26px,4vw,36px);color:var(--light);margin-bottom:6px}
+.exh .lede{color:#cdbfa8;margin:0 0 16px;max-width:70ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;align-items:start}
+.paper h3{font-size:20px;margin-bottom:8px}
+.paper p{margin:0 0 10px}
+.stmts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.stmts .paper h3{font-size:19px}
+.stmts .who{color:var(--muted);font-size:14px;margin-bottom:8px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #cbbb98;vertical-align:top}
+th{font-weight:700}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #cbbb98}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+.exh .paper p,.exh .paper tbody tr,.exh figcaption{cursor:pointer}
+.tapped{animation:tapped .9s ease-out}
+@keyframes tapped{0%{background:rgba(199,154,69,.45)}100%{background:transparent}}
+.cluetip{font-size:14px;color:#cdbfa8;margin:-4px 0 14px}
+.backbar{margin:0 0 14px}
+.backbar button{padding:8px 14px}
+#toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:40;display:flex;gap:12px;align-items:center;background:var(--ink);color:var(--paper);border-radius:8px;padding:8px 8px 8px 16px;box-shadow:0 10px 24px rgba(0,0,0,.5);width:max-content;max-width:calc(100vw - 32px)}
+#toast[hidden]{display:none}
+#toast button{background:transparent;color:var(--brass);border:0;padding:8px 10px;min-height:40px}
+.exnav{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px}
+.exnav button{min-height:52px}
+.exnav #exnext{background:var(--brass)}
+/* hands-on evidence */
+.photo{margin:0;position:relative;background:#120c08;border-radius:4px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.photo img{display:block;width:100%;height:auto;max-height:340px;object-fit:contain;background:radial-gradient(circle at 50% 40%,#3a2a20,#120c08)}
+.photo figcaption{padding:8px 12px;background:var(--paper2);color:var(--ink);font-size:14px}
+.padwrap{position:relative}
+.lab{margin:12px 0 6px;padding:12px;border:2px dashed #b9a67f;border-radius:6px;background:#f7efdc}
+.lab.done{border-style:solid;border-color:#3d7a4a}
+.labmsg{min-height:1.4em;margin:8px 0 0!important;font-weight:600}
+.smear{display:grid;grid-template-columns:1fr 1fr;height:52px;border-radius:26px;overflow:hidden;border:2px solid #2a231d;margin-bottom:10px;font-size:13px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.smear span{display:grid;place-items:center}
+.smear span:first-child{background:#a3172b}
+.smear span:last-child{background:var(--held,#d9ccb0);color:var(--ink);text-shadow:none}
+.lab.holding .smear span:last-child{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.swatches button{display:flex;flex-direction:column;align-items:center;gap:4px;background:#fffaf0;color:var(--ink);border:2px solid #d7c7a4;padding:8px 4px;font-size:14px;line-height:1.2}
+.swatches i{width:26px;height:40px;border-radius:7px 7px 3px 3px;background:var(--c);box-shadow:inset -5px 0 0 rgba(0,0,0,.18)}
+.swatches small{font-weight:400;color:var(--muted);font-size:12px}
+.swatches button.held{border-color:var(--ink);background:#fff}
+.hold{position:relative;overflow:hidden;width:100%;min-height:52px;background:var(--ink);color:var(--paper);user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+.hold .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--brass);opacity:.6}
+.hold .lbl{position:relative}
+.reveal{margin-top:12px}
+.reveal .ghost{color:var(--ink);border-color:#b9a67f;font-size:14px;padding:8px 14px}
+.padscreen{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .3s;display:grid;place-items:center;pointer-events:none}
+#padbox.covering .padscreen{opacity:.93;transition:opacity 1.8s linear}
+#padbox.lit .padscreen{opacity:1}
+.glow{font:700 15px/1.6 "Courier Prime",monospace;color:#9dffc8;text-shadow:0 0 8px #4dffa0,0 0 18px #1fd67a;opacity:0;padding:12px}
+#padbox.lit .glow{opacity:1;transition:opacity .8s .3s}
+#darkroom{position:fixed;inset:0;z-index:60;background:#020203;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;animation:dimout .7s ease-out}
+#darkroom[hidden]{display:none}
+@keyframes dimout{from{background:#efe5cf}to{background:#020203}}
+.inkwrap{width:min(420px,100%);font-family:Caveat,cursive;font-size:32px;line-height:1.35;color:#9dffc8;text-shadow:0 0 8px #4dffa0,0 0 24px #1fd67a}
+.inkwrap p{margin:0;opacity:0;animation:inkin 1.4s ease-out forwards}
+.inkwrap b{font-family:"Courier Prime",monospace;font-size:22px;margin-right:10px}
+@keyframes inkin{to{opacity:1}}
+#lightson{background:transparent;color:#cdbfa8;border:2px solid #4a4038;opacity:0;animation:inkin .6s 4.2s forwards}
+@media (prefers-reduced-motion:reduce){.inkwrap p,#lightson{opacity:1}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<section class="view" id="v-ex" aria-label="Exhibit">
+ <div class="inner">
+  <div class="exbar"><button type="button" class="ghost" id="exback">‹ Desk</button><span id="expos"></span></div>
+  <p class="cluetip">Tap any line of evidence to copy it into your notebook.</p>
+  <div id="exhost">
+<section class="exh" id="ex-a">
+ <span class="tag">Exhibit A</span>
+ <h2>Incident report</h2>
+ <p class="lede">Filed by the officer who answered Grandpa Walter's call. It sets out the sergeant's working theory.</p>
+ <div class="paper type">
+  <p><strong>ELM ROW POLICE — REPORT 0417</strong><br>Location: The Hale house, 14 Elm Row<br>Reported: 12:40 AM, by Mr. Walter Hale<br>Officer: PC D. Amari</p>
+  <p>A gold pocket watch is missing from its stand on the hallway table. It belonged to Mr. Hale's father.</p>
+  <p>The watch chain was left hanging from the stand, snapped.</p>
+  <p>The den window is smashed. Mr. Hale believes a burglar broke in during the power cut.</p>
+  <p>A storm knocked out the power on Elm Row for about half an hour.</p>
+  <p>Four people were in or near the house: Mr. Hale; his sister, Delia Hale; his grandson, Marcus Hale (19); and the neighbor, Harold Finch.</p>
+  <p class="hand">Storm, blackout, smashed window. Someone off the street saw a dark house and took their chance. Find out what the neighbor saw. — Sgt. Booth</p>
+ </div>
+</section>
+<section class="exh" id="ex-b">
+ <span class="tag">Exhibit B</span>
+ <h2>Plan of the ground floor</h2>
+ <p class="lede">Sketched by PC Amari. Delia's bedroom is upstairs, at the top of the stairs.</p>
+ <div class="paper">
+  <div class="scroll">
+  <svg viewBox="0 0 640 420" style="width:100%;min-width:520px;height:auto;display:block" role="img" aria-label="Ground floor plan of the Hale house: den, hallway with the watch stand, sitting room and kitchen, with a porch along the front">
+   <rect x="20" y="20" width="600" height="46" fill="#e4d6b6"/>
+   <g font-family="Bitter,serif" fill="#2a231d"><text x="320" y="48" text-anchor="middle" font-size="14" font-weight="800">Front porch</text></g>
+   <g fill="none" stroke="#2a231d" stroke-width="4">
+    <rect x="20" y="66" width="600" height="330"/>
+    <path d="M230 66 V250 M390 66 V250 M20 250 H620"/>
+    <path d="M230 150 V200 M390 150 V200 M120 250 H180 M440 250 H500" stroke="#efe5cf" stroke-width="6"/>
+   </g>
+   <path d="M60 66 H170" stroke="#5f8aa0" stroke-width="8"/>
+   <path d="M80 62 l10 -9 l8 11 l10 -12 l9 10 l12 -8" stroke="#b8322a" stroke-width="2" fill="none"/>
+   <path d="M285 66 H335" stroke="#efe5cf" stroke-width="8"/>
+   <path d="M450 66 H560" stroke="#5f8aa0" stroke-width="8"/>
+   <g font-family="Bitter,serif" fill="#2a231d">
+    <text x="125" y="96" text-anchor="middle" font-size="18" font-weight="800">Den</text>
+    <text x="310" y="96" text-anchor="middle" font-size="18" font-weight="800">Hallway</text>
+    <text x="505" y="96" text-anchor="middle" font-size="18" font-weight="800">Sitting room</text>
+    <text x="320" y="300" text-anchor="middle" font-size="18" font-weight="800">Kitchen</text>
+    <text x="115" y="84" font-size="11" text-anchor="middle">Window (smashed)</text>
+    <text x="310" y="84" font-size="11" text-anchor="middle">Front door</text>
+   </g>
+   <g font-family="Bitter,serif" font-size="12">
+    <rect x="50" y="170" width="130" height="38" rx="8" fill="#6b4a30"/><text x="115" y="193" text-anchor="middle" fill="#fff">Couch</text>
+    <rect x="60" y="112" width="110" height="10" fill="#2a231d"/><text x="115" y="138" text-anchor="middle" fill="#2a231d">TV and game console</text>
+    <rect x="250" y="150" width="50" height="28" fill="#8a6a4a"/><circle cx="275" cy="160" r="6" fill="#b8322a"/><text x="275" y="196" text-anchor="middle" fill="#2a231d">Table, watch stand</text>
+    <path d="M345 120 h30 v100 h-30z" fill="none" stroke="#2a231d" stroke-width="1.5"/><path d="M345 140 h30 M345 160 h30 M345 180 h30 M345 200 h30" stroke="#2a231d" stroke-width="1.2"/><text x="360" y="236" text-anchor="middle" fill="#2a231d">Stairs up</text>
+    <rect x="470" y="150" width="56" height="48" rx="10" fill="#6b4a30"/><text x="498" y="215" text-anchor="middle" fill="#2a231d">Grandpa's armchair</text>
+    <rect x="270" y="320" width="100" height="44" fill="#8a6a4a"/><circle cx="350" cy="335" r="6" fill="#b8322a"/><text x="320" y="384" text-anchor="middle" fill="#2a231d">Kitchen table (mug)</text>
+   </g>
+  </svg>
+  </div>
+  <p class="type" style="margin-top:10px">From the den couch to the hallway table is about four steps. The den window opens onto the front porch.</p>
+ </div>
+</section>
+<section class="exh" id="ex-c">
+ <span class="tag">Exhibit C</span>
+ <h2>Photos of the den window</h2>
+ <p class="lede">Taken by PC Amari from the front porch at 1:05 AM, before anything was moved.</p>
+ <div class="two">
+  <figure class="photo"><img src="props/window.webp" alt="The den window, smashed, with jagged glass left in the frame"><figcaption>The den window, seen from the porch.</figcaption></figure>
+  <div class="paper type">
+   <p><strong>SCENE NOTES — DEN WINDOW</strong></p>
+   <p>1. Most of the broken glass lies on the porch, outside the window. Only a few small pieces are on the den carpet.</p>
+   <p>2. The flower bed under the window is soft mud after the rain. There are no footprints in it.</p>
+   <p>3. A crumpled flyer was caught on a jagged edge of the glass: "GOLD RUSH PAWN: We buy watches."</p>
+   <p>4. On the back of the flyer, in pencil, beside a doodled game controller and the tag M4RC: "owe Jax $200 by FRI"</p>
+  </div>
+ </div>
+</section>
+<section class="exh" id="ex-d">
+ <span class="tag">Exhibit D</span>
+ <h2>Witness statements</h2>
+ <p class="lede">Taken by PC Amari at about 1 AM, in the sitting room by candlelight.</p>
+ <div class="stmts" id="stmts"></div>
+</section>
+<section class="exh" id="ex-e">
+ <span class="tag">Exhibit E</span>
+ <h2>The midnight mug</h2>
+ <p class="lede">Found on the kitchen table at 1:10 AM, next to a plate of cake crumbs.</p>
+ <div class="two">
+  <figure class="photo"><img src="props/mug.webp" alt="A white mug with a smudge of red lipstick on the rim"><figcaption>A smudge of red lipstick on the rim.</figcaption></figure>
+  <div class="paper">
+   <p class="type">Three lipsticks were found in the house. Hold each one up to the smudge to find the match.</p>
+   <div class="lab" id="lab-e">
+    <div class="smear" aria-hidden="true"></div>
+    <div class="swatches" role="group" aria-label="Lipsticks found in the house">
+     <button type="button" data-sw="rose" style="--c:#c4707e"><i></i>Rose Petal<small>bathroom cabinet</small></button>
+     <button type="button" data-sw="fox" style="--c:#a8142a"><i></i>Crimson Fox<small>Delia's handbag</small></button>
+     <button type="button" data-sw="coral" style="--c:#e2683f"><i></i>Coral Sunset<small>unopened gift bag</small></button>
+    </div>
+    <p class="labmsg" role="status"></p>
+   </div>
+   <div class="reveal" id="rv-e" hidden>
+    <p class="type">Perfect match: the smudge is Crimson Fox, from Delia's handbag.</p>
+    <p class="type">Tucked under the mug is a paper napkin, in Delia's handwriting:</p>
+    <p class="hand">"Midnight cake, do NOT tell my doctor — D"</p>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="exh" id="ex-f">
+ <span class="tag">Exhibit F</span>
+ <h2>Grandpa's watch stand</h2>
+ <p class="lede">From the hallway table. The hook is empty and the snapped chain still hangs from it.</p>
+ <div class="two">
+  <figure class="photo"><img src="props/stand.webp" alt="A wooden watch stand with an empty hook and a snapped chain"><figcaption>The empty stand, with the snapped chain.</figcaption></figure>
+  <div class="paper">
+   <p class="type">Grandpa writes notes on the base of the stand with a glow pen. The ink can only be read in the dark.</p>
+   <div class="lab" id="lab-f">
+    <button type="button" class="hold" id="lightsbtn"><span class="fill"></span><span class="lbl">💡 Hold to switch off the lights</span></button>
+    <p class="labmsg" role="status"></p>
+   </div>
+   <div class="reveal" id="rv-f" hidden>
+    <p class="type">Grandpa's glowing notes, copied out:</p>
+    <table class="stack"><thead><tr><th>Time</th><th>Grandpa's note</th></tr></thead><tbody>
+     <tr><td>11:42 PM</td><td>Power out</td></tr>
+     <tr><td>12:10 AM</td><td>Lit the candles. My watch is GONE</td></tr>
+     <tr><td>12:15 AM</td><td>Lights back on</td></tr>
+     <tr><td>12:20 AM</td><td>Finch knocked at the front door</td></tr>
+    </tbody></table>
+    <p class="type" style="margin-top:10px"><button type="button" class="ghost again" data-again="f">See the glowing ink again</button></p>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="exh" id="ex-g">
+ <span class="tag">Exhibit G</span>
+ <h2>Power company outage log</h2>
+ <p class="lede">Sent over by Elm Row Electric on request.</p>
+ <div class="paper type">
+  <table class="stack">
+   <thead><tr><th>Time</th><th>Event</th><th>Note</th></tr></thead>
+   <tbody>
+    <tr><td>11:42:10 PM</td><td>Supply lost on Elm Row</td><td>Storm damage to line 4. All houses, Nos. 1 to 30.</td></tr>
+    <tr><td>11:50 PM</td><td>Outage reported by phone</td><td>Caller: H. Finch, from the landline at 15 Elm Row</td></tr>
+    <tr><td>12:15:03 AM</td><td>Supply restored</td><td></td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+<section class="exh" id="ex-h">
+ <span class="tag">Exhibit H</span>
+ <h2>Marcus's controller</h2>
+ <p class="lede">Found wedged between the den couch cushions.</p>
+ <div class="two">
+  <figure class="photo" id="padbox"><div class="padwrap"><img src="props/controller.webp" alt="A game controller with a small screen"><div class="padscreen" aria-hidden="true"><div class="glow"></div></div></div><figcaption>Its little screen only shows the session log in total darkness.</figcaption></figure>
+  <div class="paper">
+   <p class="type">To read it, cover the screen completely.</p>
+   <div class="lab" id="lab-h">
+    <button type="button" class="hold" id="coverbtn"><span class="fill"></span><span class="lbl">✋ Press and hold to cover the screen</span></button>
+    <p class="labmsg" role="status"></p>
+   </div>
+   <div class="reveal" id="rv-h" hidden>
+    <p class="type">The controller's session log, copied out:</p>
+    <table class="stack"><thead><tr><th>Time</th><th>Controller log</th></tr></thead><tbody>
+     <tr><td>11:02 PM</td><td>Session started, player M4RC</td></tr>
+     <tr><td>11:42 PM</td><td>Session ended unexpectedly (power loss)</td></tr>
+     <tr><td>12:31 AM</td><td>Next login, player M4RC</td></tr>
+    </tbody></table>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="exh" id="ex-i">
+ <span class="tag">Exhibit I</span>
+ <h2>Messages on Marcus's phone</h2>
+ <p class="lede">Photographed by PC Amari, with Marcus's permission, at 1:30 AM.</p>
+ <div class="paper type">
+  <table class="stack">
+   <thead><tr><th>Time</th><th>From</th><th>Message</th></tr></thead>
+   <tbody>
+    <tr><td>9:14 PM</td><td>Jax</td><td>200 by friday M4RC. not asking again</td></tr>
+    <tr><td>9:20 PM</td><td>Marcus</td><td>chill. ill have it by thurs</td></tr>
+    <tr><td>12:34 AM</td><td>Marcus</td><td>sorted. got something worth way more than 200</td></tr>
+    <tr><td>12:36 AM</td><td>Jax</td><td>??? what did u do</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+<section class="exh" id="ex-j">
+ <span class="tag">Exhibit J</span>
+ <h2>Household sheet</h2>
+ <p class="lede">Compiled by PC Amari from interviews.</p>
+ <div class="paper type">
+  <table class="stack">
+   <thead><tr><th>Name</th><th>Who</th><th>Notes</th></tr></thead>
+   <tbody>
+    <tr><td>Walter Hale</td><td>Owner of the watch</td><td>Writes notes on the stand with a glow pen. The watch is not insured; he plans to leave it to Marcus.</td></tr>
+    <tr><td>Delia Hale</td><td>Walter's sister</td><td>Has worn Crimson Fox lipstick for 30 years. On a strict diet from her doctor. Sleeps upstairs.</td></tr>
+    <tr><td>Marcus Hale</td><td>Grandson, 19</td><td>Gamer tag M4RC. Stays over on the den couch. Owes a friend, Jax, money.</td></tr>
+    <tr><td>Harold Finch</td><td>Neighbor at No. 15, handyman</td><td>Fixes the Hales' fuse box when it trips. Lives with his wife, June.</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+<section class="exh" id="ex-k">
+ <span class="tag">Exhibit K</span>
+ <h2>Follow-up statements</h2>
+ <p class="lede">Taken the next morning, after you asked to speak to people again.</p>
+ <div class="stmts" id="stmts2"></div>
+</section>
+
+  </div>
+  <div class="exnav"><button type="button" class="ghost" id="exprev">‹ Previous</button><button type="button" id="exnext">Next ›</button></div>
+ </div>
+</section>
+
+<!-- NOTEBOOK -->
+<style>
+#v-notes.on{display:flex;flex-direction:column;height:100%}
+#v-notes .inner{display:flex;flex-direction:column;flex:1;width:100%;min-height:0}
+.nhead{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.nhead h2{font-size:26px}
+#nsaved{margin-left:auto;font-size:14px;color:#a8987f}
+.pad[hidden]{display:none}
+.pad{flex:1;display:flex;flex-direction:column;min-height:320px;border-radius:4px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+#notes{flex:1;width:100%;border:0;background:#fbf6e8 repeating-linear-gradient(transparent 0 27px,#d7cdb4 27px 28px);background-attachment:local;line-height:28px;padding:4px 16px 12px 44px;resize:none;font:21px/28px Caveat,cursive;color:#1f3a6b;box-shadow:inset 30px 0 0 -28px #d98b84}
+#notes:focus-visible{outline:none}
+.tl{flex:1;overflow:auto;background:var(--paper);color:var(--ink);border-radius:4px;padding:14px 16px 18px;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.tl[hidden]{display:none}
+.tl .hint{font-size:14px;color:var(--muted);margin:0 0 10px}
+.tlh{font-weight:800;font-size:14px;color:var(--red);margin:14px 0 2px;padding-top:8px;border-top:1px solid #d7c7a4}
+.tlh:first-of-type{border-top:0;margin-top:0}
+.tle{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 12px}
+.tle .tm{font:700 13px "Courier Prime",monospace;padding:9px 0;text-align:right}
+.tle .tx{position:relative;border-left:3px solid #c9b48a;padding:8px 0 8px 16px}
+.tle .tx::before{content:"";position:absolute;left:-8px;top:14px;width:13px;height:13px;border-radius:50%;background:var(--paper);border:3px solid var(--red)}
+.tle.rng .tx::before{border-radius:3px;background:#c9b48a;border-color:#8a6a3a}
+.tle .ex{display:inline-block;font:700 12px "Courier Prime",monospace;background:var(--ink);color:var(--paper);border-radius:3px;padding:1px 6px;margin-right:6px}
+.tlempty{padding:24px 6px;text-align:center;color:var(--muted)}
+.nfoot{display:flex;gap:8px;flex-wrap:wrap;padding:8px 10px;background:var(--paper2)}
+.nfoot button{font-size:14px;padding:6px 12px;background:transparent;color:var(--ink);border:1.5px solid #b9a67f}
+</style>
+<section class="view" id="v-notes" aria-label="Notebook">
+ <div class="inner">
+  <div class="backbar"><button type="button" class="ghost backcase">‹ Back to the case</button></div>
+  <div class="nhead"><h2>Notebook</h2><span id="nsaved"></span></div>
+  <div class="seg" role="group" aria-label="Notebook pages"><button type="button" data-npane="notes" aria-pressed="true">Notes</button><button type="button" data-npane="tl" aria-pressed="false">Timeline</button></div>
+  <div class="tl" id="tl" hidden></div>
+  <div class="pad" id="npad">
+   <label for="notes" style="position:absolute;left:-9999px">Your notes</label>
+   <textarea id="notes" placeholder="Times, names, contradictions…"></textarea>
+   <div class="nfoot"><button type="button" data-ins="time">+ Timeline line</button><button type="button" data-ins="q">+ Question</button><button type="button" data-ins="sus">+ Suspect</button></div>
+  </div>
+ </div>
+</section>
+
+<!-- PARTNER -->
+<style>
+#v-partner.on{display:flex;flex-direction:column;height:100%}
+#v-partner .inner{display:flex;flex-direction:column;flex:1;width:100%;min-height:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bar);padding:4px;border-radius:8px;margin-bottom:12px}
+.seg button{background:transparent;color:#cdbfa8;border-radius:6px}
+.seg button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+.pane{display:none;flex:1;min-height:0}
+.pane.on{display:flex;flex-direction:column}
+.chat{flex:1;display:flex;flex-direction:column;min-height:360px;border-radius:6px;overflow:hidden;background:var(--paper);color:var(--ink);box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.phead{display:flex;gap:12px;align-items:center;padding:10px 14px;background:var(--teal);color:#fff}
+.phead h3{font-size:18px}
+.phead p{margin:0;font-size:13px;opacity:.9}
+#msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:9px 12px;border-radius:10px;white-space:pre-wrap}
+.msg.sam{background:#fff8e6;border:1px solid #d9c9a3;align-self:flex-start}
+.msg.me{background:var(--teal);color:#fff;align-self:flex-end}
+.starters{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 8px}
+.starters button{font-size:14px;padding:6px 10px;min-height:36px;background:transparent;color:var(--ink);border:1.5px solid #b9a67f;border-radius:16px;font-weight:400}
+.pform{display:flex;gap:8px;padding:10px;border-top:1px solid #cbbb98;background:var(--paper2)}
+.pform textarea{flex:1;min-height:44px;height:48px;resize:none;font:16px Bitter,Georgia,serif;padding:10px;border-radius:4px;border:2px solid #b9a67f;background:#fffaf0;color:var(--ink)}
+.easyonly{background:var(--paper);color:var(--ink);border-radius:6px;padding:20px}
+.easyonly h3{font-size:22px;margin-bottom:6px}
+.helpbox{background:var(--paper);color:var(--ink);border-radius:6px;padding:18px}
+.helpbox h3{font-size:22px;margin-bottom:6px}
+.qs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.qs button{background:var(--paper2);color:var(--ink);border:2px solid #b9a67f}
+.qs button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.nudge{background:#fff8e6;border-left:4px solid var(--brass);padding:10px 12px;margin:8px 0;border-radius:2px}
+.nudge a{color:var(--red);font-weight:600}
+.helpbox .ghost{color:var(--ink);border-color:#b9a67f}
+#giveup{display:none;background:#f6dcd6;padding:10px 12px;border-radius:3px;margin-top:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+</style>
+<section class="view" id="v-partner" aria-label="Partner">
+ <div class="inner">
+  <div class="backbar"><button type="button" class="ghost backcase">‹ Back to the case</button></div>
+  <div class="seg" role="group" aria-label="Partner tools"><button type="button" data-pane="sam" aria-pressed="true">Sam</button><button type="button" data-pane="help" aria-pressed="false">Helper</button></div>
+  <div class="pane on" id="pane-sam">
+   <div class="chat" id="chatbox">
+    <div class="phead">
+     <svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" fill="#efe5cf"/><path d="M8 40 Q10 28 22 27 Q34 28 36 40Z" fill="#2a231d"/><circle cx="22" cy="18" r="8" fill="#b9825a"/><path d="M13 15 Q14 6 22 6 Q31 6 31 15 Q27 11 22 12 Q17 11 13 15Z" fill="#2a1b10"/><path d="M10 12 H34 L31 8 H13Z" fill="#5a3a24"/></svg>
+     <div><h3>Sam Reyes</h3><p>Your partner on the case</p></div>
+    </div>
+    <div id="msgs" aria-live="polite"></div>
+    <div class="starters" id="starters"><button type="button">Where should I start?</button><button type="button">Is the sergeant's theory right?</button><button type="button">What doesn't add up?</button></div>
+    <form class="pform" id="pform"><label for="pin" style="position:absolute;left:-9999px">Your message to Sam</label><textarea id="pin" placeholder="Bounce a theory off Sam…"></textarea><button type="submit">Send</button></form>
+   </div>
+   <div class="easyonly" id="easyonly" hidden>
+    <h3>Sam works with you in Easy mode</h3>
+    <p>Your partner Sam Reyes talks through theories, explains objects and points you to the right evidence without giving the answer away.</p>
+    <button type="button" id="goeasy">Switch to Easy mode</button>
+   </div>
+  </div>
+  <div class="pane" id="pane-help">
+   <div class="helpbox">
+    <h3>Stuck? Case helper</h3>
+    <p class="fine" id="helpinfo"></p>
+    <div id="helplock"></div>
+    <div id="helpopen" hidden>
+     <div class="qs" id="qs"><button type="button" data-q="when" aria-pressed="true">The clues</button><button type="button" data-q="who" aria-pressed="false">The suspects</button><button type="button" data-q="where" aria-pressed="false">The alibis</button></div>
+     <div id="nudges"></div>
+     <button id="more" type="button">Give me a nudge</button>
+     <p style="margin:16px 0 0"><button id="gu" class="ghost" type="button" style="font-size:14px">I give up — show the solution</button></p>
+     <div id="giveup"><p style="margin:0 0 8px">This drops your rating to zero. Are you sure?</p><div class="row"><button id="guyes" type="button">Yes, show it</button><button id="guno" class="ghost" type="button">Keep trying</button></div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ACCUSE -->
+<style>
+#v-accuse h2{font-size:clamp(28px,4.5vw,40px);margin-bottom:8px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:16px 0}
+label{display:block;font-weight:600;margin-bottom:6px}
+select{width:100%;font:16px Bitter,Georgia,serif;padding:10px;border-radius:4px;border:2px solid #7a3a30;background:var(--paper);color:var(--ink);min-height:48px}
+#rating{color:#e6cfa0}
+#result{margin-top:14px;font-size:18px}
+ .plabel{margin:10px 0 6px;font-weight:600;font-size:14px;color:#e6cfa0}
+select.proof{display:none}
+.proofbtn{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:var(--paper);color:var(--ink);border:2px dashed #7a5a32;font-weight:400;font-size:15px;line-height:1.4;padding:10px 12px}
+.proofbtn.set{border-style:solid;border-color:#3d6b74}
+.proofbtn .ex,.pitem .ex{flex:none;font:700 12px "Courier Prime",monospace;background:var(--ink);color:var(--paper);border-radius:3px;padding:2px 6px;margin-top:2px}
+.proofbtn .chg{flex:none;margin-left:auto;font-weight:600;color:#3d6b74;font-size:14px}
+#psheet{position:fixed;inset:0;z-index:45;background:rgba(10,6,3,.7);display:flex;align-items:flex-end;justify-content:center}
+#psheet[hidden]{display:none}
+.sheet{width:min(640px,100%);max-height:85%;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.shead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #d7c7a4}
+.shead h3{font-size:19px;flex:1}
+.shead button{padding:8px 14px}
+#pslist{overflow:auto;padding:8px 16px 18px}
+.pgrp{font-weight:800;font-size:14px;color:var(--red);margin:14px 0 6px}
+.pitem{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:#fbf6e8;color:var(--ink);border:2px solid #d7c7a4;font-weight:400;font-size:15px;line-height:1.45;padding:10px 12px;margin-bottom:8px}
+.pitem[aria-pressed=true]{border-color:#3d6b74;background:#e6f0f1}
+.pempty{color:var(--muted);padding:18px 0}
+#proofhint{background:var(--wood2);border-left:4px solid var(--brass);padding:10px 14px;border-radius:4px}
+.verdict{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
+.verdict li{background:var(--paper);color:var(--ink);border-radius:4px;padding:10px 12px;border-left:6px solid #8a7a66}
+.verdict li.ok{border-left-color:#3d7a4a}
+.verdict li.weak{border-left-color:var(--brass)}
+.verdict li.no{border-left-color:var(--red)}
+.verdict b{display:block}
+.acclock{background:var(--wood2);border-left:4px solid var(--brass);padding:16px;border-radius:4px}
+#solution{display:none;margin-top:20px}
+#solution.on{display:block}
+#solution ol{padding-left:22px}
+#solution li{margin-bottom:8px}
+</style>
+<section class="view" id="v-accuse" aria-label="Accusation">
+ <div class="inner">
+  <div class="backbar"><button type="button" class="ghost backcase">‹ Back to the case</button></div>
+  <h2>Make your accusation</h2>
+  <div class="acclock" id="acclock"><p style="margin:0 0 10px">The sergeant won't take an accusation without the full file. Open all three envelopes first.</p><button type="button" data-go="desk">Back to the desk</button></div>
+  <div id="accbody" hidden>
+   <p style="max-width:70ch;margin:0">Name the thief, then back it up: one piece of evidence against them, and one that clears each of the other suspects. Solid proof earns a higher rating.</p>
+   <p id="proofhint" hidden>Your notebook has no evidence yet. Go back to the exhibits and tap the lines that prove your case.</p>
+<div class="form" style="grid-template-columns:1fr">
+   <div><label for="who">Who took the watch?</label><select id="who"><option value="">Choose a suspect</option><option value="delia">Aunt Delia, Walter's sister</option><option value="marcus">Cousin Marcus, grandson</option><option value="finch">Mr. Finch, neighbor</option><option value="walter">Grandpa Walter, staged it himself</option><option value="burglar">A burglar off the street</option></select></div>
+  </div>
+  <div id="proofs" class="form" style="grid-template-columns:1fr;margin-top:0"></div>
+   <div class="row"><button id="check" type="button">Check my accusation</button><span id="rating"></span></div>
+   <p id="result" role="status"></p>
+  </div>
+<div id="solution" class="paper">
+   <h3 style="font-size:26px">Solution: Cousin Marcus</h3>
+   <ol>
+    <li><strong>There was no burglar.</strong> Most of the glass fell outside onto the porch, so the window was smashed from inside the house, and there were no footprints in the mud below it (C).</li>
+    <li><strong>The watch was taken in the dark.</strong> The power went out at 11:42 (G), and when Grandpa lit the candles at 12:10 the watch was already gone (F).</li>
+    <li><strong>Mr. Finch was at home.</strong> He phoned the power company from his own landline at 11:50 (G), June says he stayed home until the lights came back (K), and he only knocked at 12:20, after the watch was gone (F).</li>
+    <li><strong>Aunt Delia lied, but about cake.</strong> Her Crimson Fox lipstick on the mug and her napkin put her in the kitchen, sneaking cake behind her doctor's back (E, J). From there she heard the den window break (K).</li>
+    <li><strong>Grandpa had nothing to gain.</strong> The watch isn't insured, and he means to leave it to Marcus anyway (J).</li>
+    <li><strong>Marcus's alibi is false.</strong> He says he never stopped gaming, but his controller shows the game cut out at 11:42 and didn't start again until 12:31 (H).</li>
+    <li><strong>Why he did it:</strong> Marcus (M4RC) owed Jax $200 by Friday (C, I, J) and had a flyer from a pawn shop that buys watches. In the blackout he lifted the watch, snapping the chain, and smashed the window from inside to fake a break-in. His flyer snagged on the glass. At 12:34 he texted Jax that he'd "got something worth way more than 200" (I). The watch was found in his jacket pocket, still ticking.</li>
+   </ol>
+  </div>
+ </div>
+</section>
+
+</main>
+
+<nav class="tabs" aria-label="Sections">
+ <button type="button" data-go="desk" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3Z"/><path d="M3 7V5h6l2 2"/></svg>Desk</button>
+ <button type="button" data-go="notes" id="tabnotes"><span class="dot"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6Z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Notebook</button>
+ <button type="button" data-go="partner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"/></svg>Partner</button>
+ <button type="button" data-go="accuse" id="tabaccuse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>Accuse</button>
+</nav>
+</div>
+
+<div id="darkroom" hidden><div class="inkwrap" id="inklines"></div><button type="button" id="lightson">💡 Turn the lights back on</button></div>
+<div id="toast" role="status" hidden><span id="toasttxt"></span><button type="button" id="toastbtn"></button></div>
+<div id="psheet" role="dialog" aria-modal="true" aria-labelledby="pstitle" hidden><div class="sheet"><div class="shead"><h3 id="pstitle"></h3><button type="button" id="psclose">Close</button></div><div id="pslist"></div></div></div>
+<!-- INTRO -->
+<style>
+#intro{position:fixed;inset:0;z-index:50;background:rgba(10,6,3,.82);display:grid;place-items:center;padding:16px}
+#intro[hidden]{display:none}
+.icard{width:min(460px,100%);background:var(--paper);color:var(--ink);border-radius:8px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.icard h2{font-size:28px;margin-bottom:10px}
+.icard p{margin:0 0 12px}
+.idots{display:flex;gap:6px;margin:14px 0}
+.idots i{width:8px;height:8px;border-radius:50%;background:#cbbb98}
+.idots i.on{background:var(--red)}
+.icard .row{justify-content:space-between}
+.icard .ghost{color:var(--ink);border-color:#b9a67f}
+</style>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="ititle" hidden>
+ <div class="icard"><h2 id="ititle"></h2><div id="ibody"></div><div class="idots" id="idots"></div><div class="row"><button type="button" class="ghost" id="iskip">Skip</button><button type="button" id="inext">Next</button></div></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const S=[
+ ["Delia Hale","Walter's sister","I went to bed at ten sharp, same as every night, and slept through the whole storm. I didn't hear a thing until Walter started shouting about his watch. And no, I wasn't eating anything, if that's what that mug is about. My doctor has me on a very strict diet."],
+ ["Marcus Hale","Walter's grandson, 19","I was on the den couch gaming all night, headphones on, volume up. Never got up once. If a burglar came through that window I didn't hear it over the game. I play till two most nights, ask anyone."],
+ ["Harold Finch","Neighbor at No. 15","When the street went dark I gave it a while, then took my torch over to see if Walt's fuse box needed a look. I knocked at about twenty past twelve. I never went near that watch. I've never been further than the hallway."],
+ ["Walter Hale","Owner of the watch","I was reading in the sitting room when the lights went. It took me an age to find the matches in the dark. When I finally got the candles lit, I took one into the hall and the watch was gone, chain snapped. I jot everything down on the base of my stand with my glow pen. Old night-shift habit."],
+ ["June Finch","Harold Finch's wife, next door","Harold was home with me from supper until the lights came back. He rang the power company from our phone, then sat at the front window grumbling about the storm. When the lights came on he said Walt's house still looked dark, so he took his torch over."],
+ ["Delia Hale (again)","Walter's sister, second statement","All right. I wasn't asleep. Around midnight I crept down for a slice of the birthday cake and ate it in the kitchen in the dark. Just after I sat down I heard glass break in the den, a sharp crack. I thought the storm had blown something over. I didn't want Walter telling my doctor."]
+];
+const S2=['June Finch','Delia Hale (again)'];
+const card=([n,r,t])=>`<div class="paper"><h3>${esc(n)}</h3><div class="who">${esc(r)}</div><p class="type">${esc(t)}</p></div>`;
+$('stmts').innerHTML=S.filter(x=>!S2.includes(x[0])).map(card).join('');
+$('stmts2').innerHTML=S.filter(x=>S2.includes(x[0])).map(card).join('');
+
+/* ---- state ---- */
+const K='aod-casefile-001';
+let st={start:Date.now(),wrong:0,used:{when:0,who:0,where:0},gaveUp:false,solved:false,mode:'normal',chat:[],env:1,read:{},intro:false,flags:{}};
+try{const s=JSON.parse(localStorage.getItem(K)||'null');if(s&&s.used)st=Object.assign(st,s)}catch(e){}
+if(!st.read)st.read={};if(!st.flags)st.flags={};if(!(st.env>=1))st.env=1;
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}};
+save();
+
+/* ---- exhibits & envelopes ---- */
+const ORDER=['a','b','c','d','e','f','g','h','i','j','k'];
+const ENV={a:1,b:1,c:1,d:1,e:2,f:2,g:2,h:3,i:3,j:3,k:3};
+const TITLE={};ORDER.forEach(x=>TITLE[x]=$('ex-'+x).querySelector('h2').textContent);
+const ENVS=[null,
+ {t:'The scene',d:"The officer's report, the house plan, the smashed window and everyone's first story."},
+ {t:'The kitchen and the hall',d:"The midnight mug, Grandpa's watch stand and the power company's log.",q:'Most of the window glass landed outside on the porch. What does that tell you?',o:[['x1','A burglar smashed it on the way in'],['ok','It was smashed from inside the house'],['x2','The storm blew it in'],['x3','Nothing, glass goes everywhere']]},
+ {t:'Records and alibis',d:"Marcus's controller and phone, the household sheet and the follow-up statements.",q:'When was the watch taken?',o:[['x1','Before the power went out at 11:42'],['ok','In the dark, between 11:42 and 12:10'],['x2','After the lights came back at 12:15'],['x3','When Mr. Finch knocked at 12:20']]}
+];
+const WRONG={
+ 2:{x1:"Someone smashing a window to get in knocks the glass inward, into the room. Where did this glass land? Exhibit C.",x2:"Then the glass would be inside, on the den carpet. Look at note 1 in Exhibit C.",x3:"Broken glass falls away from the blow. Exhibit C, note 1."},
+ 3:{x1:"Grandpa's notes and the power log give you two times. The watch was still there when the lights went out. Exhibits F and G.",x2:"Grandpa found it gone before the lights came back. Exhibit F.",x3:"By the time Finch knocked, the watch was long gone. Exhibit F."}
+};
+const unlocked=()=>ORDER.filter(x=>ENV[x]<=st.env);
+
+function renderDesk(){
+ let h='';
+ for(let n=1;n<=3;n++){
+  const E=ENVS[n];
+  if(n<=st.env){
+   const xs=ORDER.filter(x=>ENV[x]===n),r=xs.filter(x=>st.read[x]).length;
+   h+=`<div class="env"><div class="envh"><h2>Envelope ${n} · ${esc(E.t)}</h2><span>${r} of ${xs.length} read</span></div><div class="tiles">`+
+    xs.map(x=>`<button type="button" class="tile${st.read[x]?' read':''}" data-ex="${x}"><span class="l">${x.toUpperCase()}</span><span class="t">${esc(TITLE[x])}</span><span class="s">${st.read[x]?'Read':'New'}</span></button>`).join('')+`</div></div>`;
+  }else if(n===st.env+1){
+   h+=`<div class="env"><div class="seal" id="seal${n}"><div class="flap" aria-hidden="true"></div><p class="no-l">Envelope ${n} · sealed</p><h2>${esc(E.t)}</h2><p>${esc(E.d)}</p><p><strong>To break the seal, answer:</strong> ${esc(E.q)}</p><div class="opts" data-env="${n}">`+
+    E.o.map(([v,t])=>`<button type="button" data-a="${v}">${esc(t)}</button>`).join('')+`</div><p class="sealmsg" role="status"></p></div></div>`;
+  }else{
+   h+=`<div class="env"><div class="later"><h2>Envelope ${n} · ${esc(E.t)}</h2>Opens after you break the seal on Envelope ${n-1}.</div></div>`;
+  }
+ }
+ $('envs').innerHTML=h;
+ $('hero').classList.toggle('compact',Object.keys(st.read).length>0);
+ const [txt,btn,go]=lead();$('leadtxt').textContent=txt;$('leadgo').textContent=btn;$('leadgo').dataset.go=go;
+}
+function lead(){
+ if(st.solved)return[`Case closed with a detective rating of ${st.final??score()}/100.`,'See the solution','accuse'];
+ if(!Object.keys(st.read).length)return["Start with the incident report. It lays out the sergeant's theory.",'Open Exhibit A','ex-a'];
+ const u=unlocked().find(x=>!st.read[x]);
+ if(u)return[`Read Exhibit ${u.toUpperCase()}: ${TITLE[u]}.`,`Open Exhibit ${u.toUpperCase()}`,'ex-'+u];
+ if(st.env<3)return[`You've read everything in Envelope ${st.env}. Answer the question on Envelope ${st.env+1} to break its seal.`,'Go to the seal','seal'];
+ return["You have the full file. When you're sure, name who took the watch and prove it.",'Make your accusation','accuse'];
+}
+$('envs').addEventListener('click',e=>{
+ const t=e.target.closest('.tile');if(t){nav('ex-'+t.dataset.ex);return}
+ const b=e.target.closest('.opts button');if(!b)return;
+ const box=b.parentElement,n=+box.dataset.env,seal=$('seal'+n),msg=seal.querySelector('.sealmsg');
+ if(b.dataset.a!=='ok'){b.classList.add('no');msg.textContent=WRONG[n][b.dataset.a];return}
+ msg.textContent='Right. The seal breaks…';box.querySelectorAll('button').forEach(x=>x.disabled=true);
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ seal.classList.add('opening');
+ setTimeout(()=>{st.env=n;save();refresh();const first=ORDER.find(x=>ENV[x]===n);nav('ex-'+first)},reduce?0:700);
+});
+
+/* ---- views & routing ---- */
+const VIEWS=['desk','ex','notes','partner','accuse'];
+let curEx='a',lastCase='desk';
+function nav(h){if(location.hash.slice(1)===h)route();else location.hash=h}
+function route(){
+ let h=location.hash.slice(1)||'desk';
+ if(h==='seal'){h='desk'}
+ let v=h.startsWith('ex-')?'ex':h;
+ if(!VIEWS.includes(v)){v='desk';h='desk'}
+ if(v==='ex'){
+  const x=h.slice(3);
+  if(!ENV[x]){v='desk'}
+  else if(ENV[x]>st.env){v='desk';setTimeout(()=>{const s=$('seal'+(st.env+1));if(s){s.scrollIntoView({block:'center'});flash(s)}},30)}
+  else{curEx=x;showEx()}
+ }
+ if(v==='ex')lastCase='ex-'+curEx;else if(v==='desk')lastCase='desk';
+ document.querySelectorAll('.backcase').forEach(b=>b.textContent=lastCase==='desk'?'‹ Back to the desk':`‹ Back to Exhibit ${lastCase.slice(3).toUpperCase()}`);
+ VIEWS.forEach(n=>$('v-'+n).classList.toggle('on',n===v));
+ if(v!=='ex')$('toast').hidden=true;
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current',(b.dataset.go===v||(v==='ex'&&b.dataset.go==='desk'))?'page':'false'));
+ if(location.hash.slice(1)==='seal')setTimeout(()=>{const s=$('seal'+(st.env+1));if(s){s.scrollIntoView({block:'center'});flash(s)}},30);
+ else if(v!=='desk'||!h.startsWith('ex-'))$('main').scrollTop=0;
+ if(v==='desk')renderDesk();
+ if(v==='partner'){drawChat();tick()}
+ if(v==='notes'&&!$('npad').hidden)setTimeout(()=>$('notes').focus({preventScroll:true}),50);
+ if(v==='notes'&&!$('tl').hidden)drawTL();
+ if(v==='accuse')fillProof();
+}
+const flash=t=>{t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash')};
+function showEx(){
+ setTimeout(syncHands,0);
+ document.querySelectorAll('.exh').forEach(s=>s.classList.toggle('cur',s.id==='ex-'+curEx));
+ if(!st.read[curEx]){st.read[curEx]=true;save()}
+ const list=unlocked(),i=list.indexOf(curEx),n=ENV[curEx],inEnv=ORDER.filter(x=>ENV[x]===n);
+ $('expos').textContent=`Envelope ${n} · ${inEnv.indexOf(curEx)+1} of ${inEnv.length}`;
+ $('exprev').disabled=i<=0;
+ const nx=list[i+1];
+ $('exnext').textContent=nx?`Next: ${nx.toUpperCase()} ›`:(st.env<3?`Open Envelope ${st.env+1} ›`:'Back to desk ›');
+ $('exnext').dataset.go=nx?'ex-'+nx:(st.env<3?'seal':'desk');
+ $('exprev').dataset.go=i>0?'ex-'+list[i-1]:'';
+ refresh();
+}
+$('exback').addEventListener('click',()=>nav('desk'));
+document.querySelectorAll('.backcase').forEach(b=>b.addEventListener('click',()=>nav(lastCase)));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('psheet').hidden){closePS();return}if(e.key!=='Escape'||!$('intro').hidden)return;const v=VIEWS.find(n=>$('v-'+n).classList.contains('on'));if(v==='ex')nav('desk');else if(v!=='desk')nav(lastCase)});
+$('exprev').addEventListener('click',e=>{const g=e.currentTarget.dataset.go;if(g)nav(g)});
+$('exnext').addEventListener('click',e=>nav(e.currentTarget.dataset.go));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b||b.id==='exnext'||b.id==='exprev')return;nav(b.dataset.go)});
+window.addEventListener('hashchange',route);
+
+function refresh(){
+ const r=ORDER.filter(x=>st.read[x]).length;
+ $('prog').textContent=st.solved?'Case closed':`Envelope ${st.env} of 3 · ${r} of 11 read`;
+ $('accbody').hidden=st.env<3;$('acclock').hidden=st.env>=3;
+ $('tabaccuse').classList.toggle('dim',st.env<3);
+ tick();
+}
+
+/* ---- notebook ---- */
+let addNote,undoNote,hasNote,noteLines;
+{
+ const k='aod-casefile-001-notes',ta=$('notes');
+ try{ta.value=localStorage.getItem(k)||''}catch(e){}
+ let tmr;
+ const mark=()=>$('tabnotes').classList.toggle('has',ta.value.trim().length>0);
+ const store=()=>{try{localStorage.setItem(k,ta.value);$('nsaved').textContent='Saved'}catch(e){$('nsaved').textContent='Not saved on this device'}mark();if(!$('tl').hidden)drawTL()};
+ ta.addEventListener('input',()=>{$('nsaved').textContent='…';clearTimeout(tmr);tmr=setTimeout(store,400)});
+ const T={time:'\n• Time: ',q:'\n? ',sus:'\nSuspect: \n  Motive: \n  Opportunity: '};
+ document.querySelector('.nfoot').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const ins=T[b.dataset.ins],p=ta.selectionEnd??ta.value.length,pre=ta.value.slice(0,p),txt=pre===''?ins.replace(/^\n/,''):ins;ta.value=pre+txt+ta.value.slice(p);ta.focus();ta.setSelectionRange(p+txt.length,p+txt.length);store()});
+ mark();
+ addNote=line=>{const pre=ta.value&&!ta.value.endsWith('\n')?'\n':'';const add=pre+'• '+line;ta.value+=add;store();return add};
+ undoNote=add=>{if(ta.value.endsWith(add)){ta.value=ta.value.slice(0,-add.length);store()}};
+ hasNote=line=>ta.value.includes(line);
+ noteLines=()=>ta.value.split('\n').map(x=>x.replace(/^\s*[•\-*]\s*/,'').trim()).filter(x=>x.length>2);
+}
+/* ---- timeline ---- */
+function parseTimes(str){
+ const out=[];for(const m of str.matchAll(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm)?/g)){
+  let h=+m[1],mi=+m[2];if(h>12||h<1||mi>59)continue;const ap=(m[4]||'').toUpperCase();
+  let k=ap==='AM'?(h===12?24:h+24):ap==='PM'?(h===12?12:h+12):(h===12?24:h<6?h+24:h+12);
+  out.push(k*60+mi+(+m[3]||0)/60);
+ }
+ if(!out.length&&/\bmidnight\b/i.test(str))out.push(24*60);
+ return out;
+}
+const fmtT=k=>{const h=Math.floor(k/60)%24,mi=Math.floor(k%60),sec=Math.round((k%1)*60);const h12=h%12||12;return `${h12}:${String(mi).padStart(2,'0')}${sec?':'+String(sec).padStart(2,'0'):''} ${h>=12&&h<24&&h!==0?'PM':'AM'}`};
+const fmtH=h=>`${h%12||12} ${h%24>=12?'PM':'AM'}`;
+function drawTL(){
+ const items=[];
+ noteLines().forEach((l,i)=>{const ts=parseTimes(l);if(!ts.length)return;const m=l.match(/^\[([A-K])\]\s*/);
+  const rng=/(In|Start):.*(Out|End):/.test(l)&&ts.length>1;let t=m?l.slice(m[0].length):l;
+  t=t.replace(/^(Time|In|Start):\s*[^,]+,\s*((Out|End):\s*[^,]+,\s*)?/,'').replace(/^\d{1,2}:\d{2}(\s*(AM|PM))?\s*[—–-]\s*/i,'');
+  items.push({k:ts[0],k2:rng?ts[1]:null,ex:m?m[1]:'',t,i})});
+ items.sort((a,b)=>a.k-b.k||a.i-b.i);
+ if(!items.length){$('tl').innerHTML='<p class="tlempty">Nothing here yet. Tap evidence that has a time in it, like a log entry, and it lands on this timeline in order. Times you type in your notes show up too.</p>';return}
+ let h='<p class="hint">Built from your notes, in time order. Look for things that happen at the same moment.</p>',last=null;
+ items.forEach(x=>{const hr=Math.floor(x.k/60);if(hr!==last){h+=`<p class="tlh">${fmtH(hr)}</p>`;last=hr}
+  h+=`<div class="tle${x.k2?' rng':''}"><div class="tm">${esc(x.k2?fmtT(x.k).replace(/ (AM|PM)$/,'')+'–'+fmtT(x.k2):fmtT(x.k))}</div><div class="tx">${x.ex?`<span class="ex">${esc(x.ex)}</span>`:''}${esc(x.t)}</div></div>`});
+ $('tl').innerHTML=h;
+}
+document.querySelectorAll('#v-notes .seg button').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('#v-notes .seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ const tl=b.dataset.npane==='tl';$('tl').hidden=!tl;$('npad').hidden=tl;if(tl)drawTL();
+}));
+/* ---- tap evidence to notebook ---- */
+let tt;
+function toast(msg,label,fn){$('toasttxt').textContent=msg;const b=$('toastbtn');b.textContent=label;b.onclick=()=>{$('toast').hidden=true;fn()};$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,4000)}
+function caretAt(x,y){
+ try{if(document.caretPositionFromPoint){const c=document.caretPositionFromPoint(x,y);if(c)return{node:c.offsetNode,off:c.offset}}
+ if(document.caretRangeFromPoint){const r=document.caretRangeFromPoint(x,y);if(r)return{node:r.startContainer,off:r.startOffset}}}catch(e){}
+ return null;
+}
+function sentenceAt(block,car){
+ let text='',pos=-1;
+ const w=document.createTreeWalker(block,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+ let n;while(n=w.nextNode()){
+  if(n.nodeType===1){if(n.tagName==='BR')text+='\n';continue}
+  if(car&&n===car.node)pos=text.length+car.off;
+  text+=n.nodeValue;
+ }
+ text=text.replace(/[ \t]+/g,' ');
+ if(pos<0)return text.trim();
+ const before=text.slice(0,pos),after=text.slice(pos);
+ if(text.includes('\n')){const st0=before.lastIndexOf('\n')+1,e0=after.indexOf('\n');return text.slice(st0,e0<0?text.length:pos+e0).trim()}
+ const sm=[...before.matchAll(/[.!?]["”’)]?\s+|\n/g)].pop();
+ const start=sm?sm.index+sm[0].length:0;
+ const em=after.match(/[.!?]["”’)]?(?=\s|$)|\n/);
+ const end=em?pos+em.index+(em[0]==='\n'?0:em[0].length):text.length;
+ return text.slice(start,end).trim();
+}
+function lineFor(e){
+ const ex=e.target.closest('.exh');if(!ex||e.target.closest('button,a,select,svg,h2,.tag,.lede,.lab'))return null;
+ const L=ex.id.slice(3).toUpperCase();
+ const tr=e.target.closest('tbody tr');
+ if(tr)return{el:tr,line:`[${L}] `+[...tr.cells].filter(c=>c.textContent.trim()).map(c=>(c.dataset.l?c.dataset.l+': ':'')+c.textContent.trim()).join(', ')};
+ const blk=e.target.closest('p,figcaption,li');if(!blk)return null;
+ let t=sentenceAt(blk,caretAt(e.clientX,e.clientY));
+ if(!t||t.length<3)return null;
+ const who=blk.closest('.stmts .paper');
+ if(who)t=who.querySelector('h3').textContent+': '+t;
+ return{el:blk,line:`[${L}] `+t};
+}
+document.getElementById('exhost').addEventListener('click',e=>{
+ if(getSelection&&String(getSelection()).length>2)return;
+ const r=lineFor(e);if(!r)return;
+ r.el.classList.remove('tapped');void r.el.offsetWidth;r.el.classList.add('tapped');
+ if(hasNote(r.line)){toast('Already in your notebook','View',()=>nav('notes'));return}
+ const add=addNote(r.line);
+ toast('Added to notebook','Undo',()=>undoNote(add));
+});
+
+/* ---- hands-on evidence: compare the lipstick, switch off the lights, cover the controller ---- */
+const handsDone=x=>!!st.flags['hands_'+x];
+function syncHands(){['e','f','h'].forEach(x=>{const d=handsDone(x),rv=$('rv-'+x),lab=$('lab-'+x);if(rv)rv.hidden=!d;if(lab)lab.classList.toggle('done',d)})}
+function finishHands(x){const first=!handsDone(x);st.flags['hands_'+x]=true;save();syncHands();const rv=$('rv-'+x);if(rv&&first){flash(rv);setTimeout(()=>rv.scrollIntoView({block:'nearest',behavior:'smooth'}),60)}}
+function holdButton(btn,ms,onDone,onState){
+ let t0=0,raf=0;const f=btn.querySelector('.fill'),msg=btn.parentElement.querySelector('.labmsg');
+ const stop=early=>{cancelAnimationFrame(raf);t0=0;f.style.width='0%';onState&&onState(false);if(early)msg.textContent='Keep holding a little longer…'};
+ const step=()=>{const p=Math.min(1,(performance.now()-t0)/ms);f.style.width=(p*100)+'%';if(p>=1){t0=0;f.style.width='0%';onState&&onState(false);msg.textContent='';onDone();return}raf=requestAnimationFrame(step)};
+ btn.addEventListener('pointerdown',e=>{e.preventDefault();if(t0)return;t0=performance.now();msg.textContent='';onState&&onState(true);try{btn.setPointerCapture(e.pointerId)}catch(_){}raf=requestAnimationFrame(step)});
+ ['pointerup','pointercancel'].forEach(ev=>btn.addEventListener(ev,()=>{if(t0)stop(true)}));
+ btn.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();onDone()}});
+ btn.addEventListener('contextmenu',e=>e.preventDefault());
+}
+// Exhibit E: hold each lipstick up to the smudge
+$('lab-e').addEventListener('click',e=>{
+ const b=e.target.closest('[data-sw]');if(!b)return;const lab=$('lab-e'),m=lab.querySelector('.labmsg');
+ lab.querySelectorAll('[data-sw]').forEach(x=>x.classList.toggle('held',x===b));
+ lab.style.setProperty('--held',b.style.getPropertyValue('--c'));lab.classList.add('holding');
+ lab.querySelector('.smear span:last-child').textContent=b.firstChild.nextSibling.textContent.trim();
+ if(b.dataset.sw==='fox'){m.textContent='A perfect match.';finishHands('e')}
+ else m.textContent=b.dataset.sw==='rose'?'Too pink and too pale. Not a match.':'Far too orange. Not a match.';
+});
+$('lab-e').querySelector('.smear').innerHTML='<span>The mug</span><span>Hold a lipstick up</span>';
+// Exhibit F: switch off the lights to read Grandpa's glow-pen notes
+const INK=[['11:42','Power out'],['12:10','Lit the candles'],['','My watch is GONE'],['12:15','Lights back on'],['12:20','Finch knocked']];
+let inkReturn=null;
+function lightsOff(){
+ inkReturn=document.activeElement;
+ $('inklines').innerHTML=INK.map(([t,n],i)=>`<p style="animation-delay:${.8+i*.65}s">${t?`<b>${t}</b>`:''}${esc(n)}</p>`).join('');
+ $('darkroom').hidden=false;setTimeout(()=>$('lightson').focus({preventScroll:true}),60);
+}
+$('lightson').addEventListener('click',()=>{$('darkroom').hidden=true;finishHands('f');if(inkReturn)inkReturn.focus({preventScroll:true})});
+holdButton($('lightsbtn'),900,lightsOff);
+document.addEventListener('click',e=>{const a=e.target.closest('[data-again]');if(a&&a.dataset.again==='f')lightsOff()});
+// Exhibit H: cover the controller's screen to read its session log
+$('padbox').querySelector('.glow').innerHTML='SESSION LOG<br>11:02 PM&nbsp; start · M4RC<br>11:42 PM&nbsp; LOST POWER<br>12:31 AM&nbsp; login · M4RC';
+let padT=0;
+holdButton($('coverbtn'),1800,()=>{const p=$('padbox');p.classList.add('lit');finishHands('h');clearTimeout(padT);padT=setTimeout(()=>p.classList.remove('lit'),8000)},on=>$('padbox').classList.toggle('covering',on));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('darkroom').hidden)$('lightson').click()});
+syncHands();
+
+/* ---- helper ---- */
+const N={
+ when:[
+  ["Start with the den window. Which way did the glass fall, and what's missing from the flower bed?",["C"]],
+  ["Grandpa's stand and the power log give you a clock. When exactly was the watch taken?",["F","G"]],
+  ["Now hold every story up against that half hour in the dark.",["D","H"]]],
+ who:[
+  ["Two people lied in their first statements. One lie hides a snack. Which one hides a motive?",["D","E"]],
+  ["Whose tag is M4RC? The controller and the household sheet will tell you.",["H","J"]],
+  ["Who owed money, was awake in the dark, and lied about it?",["H","I"]]],
+ where:[
+  ["Where was Mr. Finch when the lights went out?",["G"]],
+  ["Delia wasn't asleep. Where was she, and what did she hear?",["E","K"]],
+  ["The controller says the game was off from 11:42 to 12:31. So where was Marcus?",["H"]]]
+};
+const L={};ORDER.forEach(x=>L[x.toUpperCase()]='ex-'+x);
+const WAIT=10*60*1000;
+let q='when';
+const easy=()=>st.mode==='easy';
+const usedTotal=()=>st.used.when+st.used.who+st.used.where;
+const score=()=>st.gaveUp?0:Math.max(0,100-(easy()?5:10)*usedTotal()-5*st.wrong);
+const open=()=>easy()||st.wrong>0||Date.now()-st.start>=WAIT||st.gaveUp||st.solved;
+function tick(){
+ $('rating').textContent=`Detective rating: ${score()}/100`+(easy()?' (easy mode)':'');
+ $('helpinfo').textContent=`Pick the question you're stuck on. Each nudge says a little more than the last and costs ${easy()?5:10} points.`;
+ const o=open();$('helpopen').hidden=!o;
+ if(o){$('helplock').textContent='';return}
+ const left=Math.max(0,WAIT-(Date.now()-st.start)),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
+ $('helplock').innerHTML=`<p style="margin:8px 0 0"><strong>Unlocks in ${m}:${String(s).padStart(2,'0')}</strong>, or right away after a wrong accusation. Keep digging for now.</p>`;
+}
+function drawN(){
+ const list=N[q].slice(0,st.used[q]);
+ $('nudges').innerHTML=list.length?list.map(([t,ex],i)=>`<div class="nudge"><strong>Nudge ${i+1}:</strong> ${esc(t)}<br>${ex.map(e=>`<a href="#${L[e]}">See Exhibit ${e}</a>`).join(' · ')}</div>`).join(''):'<p class="fine">No nudges used for this question yet.</p>';
+ const m=$('more');m.disabled=st.used[q]>=3;m.textContent=st.used[q]>=3?'No more nudges for this one':`Give me a nudge (${st.used[q]+1} of 3)`;
+}
+$('qs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;q=b.dataset.q;[...$('qs').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawN()});
+$('more').addEventListener('click',()=>{if(st.used[q]<3){st.used[q]++;save();drawN();tick()}});
+$('gu').addEventListener('click',()=>{$('giveup').style.display='block'});
+$('guno').addEventListener('click',()=>{$('giveup').style.display='none'});
+const reveal=()=>{$('solution').classList.add('on');refresh();nav('accuse');setTimeout(()=>$('solution').scrollIntoView({block:'start'}),60)};
+$('guyes').addEventListener('click',()=>{st.gaveUp=true;save();$('giveup').style.display='none';reveal()});
+if(st.gaveUp||st.solved)$('solution').classList.add('on');
+document.querySelectorAll('#v-partner .seg button').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('#v-partner .seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ $('pane-sam').classList.toggle('on',b.dataset.pane==='sam');$('pane-help').classList.toggle('on',b.dataset.pane==='help');
+ if(b.dataset.pane==='help')drawN();tick();
+}));
+
+/* ---- accusation ---- */
+const SUSP={delia:'Aunt Delia',marcus:'Cousin Marcus',finch:'Mr. Finch',walter:'Grandpa Walter',burglar:'a burglar'};
+const CULPRIT='marcus';
+const PROOF={
+ against:{marcus:[/\[H\]/,/\[I\]/,/\[C\].*(M4RC|Jax|\$?200|owe|flyer|pawn)/i,/\[J\].*Marcus/i,/\[K\].*(glass|crack|den)/i,/^(?!\[).*marcus.*(controller|11:42|12:31|jax|m4rc|owe|200)/i]},
+ clear:{
+  delia:[/\[E\].*(napkin|cake|Crimson|lipstick|doctor|match)/i,/\[K\].*Delia/i,/\[J\].*Delia/i,/^(?!\[).*delia.*(cake|kitchen|napkin|lipstick)/i],
+  finch:[/\[G\].*Finch/i,/\[F\].*Finch/i,/\[K\].*(June|Harold)/i,/^(?!\[).*finch.*(12:20|home|landline|phone|call)/i],
+  walter:[/\[J\].*Walter/i,/^(?!\[).*(walter|grandpa).*(insur|leave it|marcus)/i],
+  marcus:[]
+ }
+};
+const WHY={against:'The controller log, his messages to Jax, the M4RC flyer or what Delia heard from the kitchen would prove it.',
+ delia:'The lipstick mug and her napkin put her in the kitchen eating cake. Her lie hid a snack, not a theft.',finch:'The power log has him phoning from home at 11:50, and he only knocked at 12:20, after the watch was gone.',walter:"The watch isn't insured, and he plans to leave it to Marcus anyway. He had nothing to gain."};
+let SLOTS=[];
+function buildSlots(){
+ const w=$('who').value;
+ const others=['delia','marcus','finch','walter'].filter(x=>x!==w);
+ SLOTS=w&&w!=='burglar'?[{id:'against',label:`Your proof against ${SUSP[w]}`,s:w}].concat(others.slice(0,3).map(o=>({id:'c-'+o,label:`What clears ${SUSP[o]}?`,s:o}))):[];
+ const prev={};document.querySelectorAll('#proofs select').forEach(x=>prev[x.id]=x.value);
+ $('proofs').innerHTML=SLOTS.map(sl=>`<div><label for="bp-${sl.id}" class="plabel">${esc(sl.label)}</label><select id="p${sl.id}" class="proof" hidden aria-hidden="true" tabindex="-1"></select><button type="button" class="proofbtn" id="bp-${sl.id}" data-q="${sl.id}"></button></div>`).join('');
+ $('proofs').querySelectorAll('.proofbtn').forEach(b=>b.addEventListener('click',()=>openPS(b.dataset.q)));
+ fillProof(prev);
+}
+function fillProof(prev){
+ prev=prev||{};const lines=noteLines?noteLines():[];
+ $('proofhint').hidden=lines.length>0;
+ SLOTS.forEach(sl=>{const sel=$('p'+sl.id),cur=prev['p'+sl.id]??sel.value;
+  sel.innerHTML='<option value=""></option>'+lines.map(l=>`<option value="${esc(l)}">${esc(l)}</option>`).join('');
+  if(lines.includes(cur))sel.value=cur;drawPB(sl.id)});
+}
+$('who').addEventListener('change',buildSlots);
+const QL=new Proxy({},{get:(o,k)=>(SLOTS.find(s=>s.id===k)||{}).label||''});
+const split=l=>{const m=l.match(/^\[([A-K])\]\s*/);return m?{ex:m[1],t:l.slice(m[0].length)}:{ex:'',t:l}};
+function drawPB(q){
+ const v=$('p'+q).value,b=$('bp-'+q);b.classList.toggle('set',!!v);
+ if(!v){b.innerHTML='<span>Choose evidence from your notebook…</span>';return}
+ const {ex,t}=split(v);b.innerHTML=(ex?`<span class="ex">${esc(ex)}</span>`:'')+`<span>${esc(t)}</span><span class="chg">Change</span>`;
+}
+let pq=null,pret=null;
+function openPS(q){
+ pq=q;pret=document.activeElement;$('pstitle').textContent=QL[q];
+ const lines=noteLines(),cur=$('p'+q).value;
+ if(!lines.length){$('pslist').innerHTML='<p class="pempty">Your notebook has no evidence yet. Close this, go back to the exhibits and tap the lines that prove your case.</p>'}
+ else{
+  const groups={};lines.forEach(l=>{const {ex}=split(l);(groups[ex]=groups[ex]||[]).push(l)});
+  const keys=Object.keys(groups).sort((a,b)=>(a||'~').localeCompare(b||'~'));
+  $('pslist').innerHTML=keys.map(k=>`<p class="pgrp">${k?`Exhibit ${esc(k)} · ${esc(TITLE[k.toLowerCase()]||'')}`:'Your own notes'}</p>`+groups[k].map(l=>{const {ex,t}=split(l);return `<button type="button" class="pitem" aria-pressed="${l===cur}" data-v="${esc(l)}">${ex?`<span class="ex">${esc(ex)}</span>`:''}<span>${esc(t)}</span></button>`}).join('')).join('');
+ }
+ $('psheet').hidden=false;const f=$('pslist').querySelector('[aria-pressed=true]')||$('psclose');f.focus();
+}
+const closePS=()=>{$('psheet').hidden=true;if(pret)pret.focus()};
+$('psclose').addEventListener('click',closePS);
+$('psheet').addEventListener('click',e=>{if(e.target===$('psheet')){closePS();return}const it=e.target.closest('.pitem');if(!it)return;$('p'+pq).value=it.dataset.v;drawPB(pq);closePS()});
+$('check').addEventListener('click',()=>{
+ const w=$('who').value,r=$('result');
+ r.textContent='';
+ if(!w){r.textContent='Choose a suspect first.';return}
+ const pr={};SLOTS.forEach(sl=>pr[sl.id]=$('p'+sl.id).value);
+ if(w!=='burglar'&&SLOTS.some(sl=>!pr[sl.id])){r.textContent='The sergeant wants proof. Pick evidence from your notebook for every line. Tap lines in the exhibits to collect more.';return}
+ const head=document.createElement('p');head.style.margin='0';
+ if(w===CULPRIT){
+  const ok=sl=>sl.id==='against'?PROOF.against[w].some(re=>re.test(pr[sl.id])):(PROOF.clear[sl.s]||[]).some(re=>re.test(pr[sl.id]));
+  const proven=SLOTS.filter(ok).length,miss=SLOTS.length-proven;
+  if(!st.solved&&!st.gaveUp){st.solved=true;st.final=Math.max(0,score()-5*miss);st.proven=proven;save()}
+  head.textContent=miss===0?`Case closed, and every line is backed by evidence. Detective rating: ${st.final}/100.`:`Case closed. You named the thief, but ${miss===1?"one line wasn't":miss+" lines weren't"} backed by solid proof. Detective rating: ${st.final}/100.`;
+  const ul=document.createElement('ul');ul.className='verdict';
+  SLOTS.forEach(sl=>{const g=ok(sl);const li=document.createElement('li');li.className=g?'ok':'weak';const b=document.createElement('b');b.textContent=(sl.id==='against'?`Against ${SUSP[sl.s]}`:`Clears ${SUSP[sl.s]}`)+(g?' — proven':' — not proven');const sp=document.createElement('span');sp.textContent=g?`Your proof: ${pr[sl.id]}`:`Your evidence doesn't show this. ${sl.id==='against'?WHY.against:WHY[sl.s]}`;li.append(b,sp);ul.append(li)});
+  r.append(head,ul);
+  $('solution').classList.add('on');refresh();setTimeout(()=>$('solution').scrollIntoView({block:'start',behavior:'smooth'}),60);return;
+ }
+ if(!st.solved){st.wrong++;save()}
+ head.textContent=(w==='burglar'?"That's the sergeant's theory. Look again at where the window glass landed, and at the mud under it.":`That's not who took it. `+(w==='delia'?"Delia lied, but what was she hiding? Exhibit E.":w==='finch'?"Where was Mr. Finch when the lights went out? Exhibit G.":"What would Grandpa gain? Exhibit J."))+' The helper on the Partner tab is now unlocked if you need it.';
+ r.append(head);
+ tick();
+});
+
+/* ---- Sam ---- */
+const GREET="Morning, partner. The sergeant's already writing up a burglar off the street, but I'm not sold. Tell me what you're seeing, or ask me anything.";
+if(!st.flags)st.flags={};
+const has=(t,...w)=>w.some(x=>t.includes(x));
+const isQ=t=>/(what('?s| is| are| does| do)|describe|look like|tell me about|tell me more|more about|what about|how does|how do|explain|\bmean)/.test(t)&&!/(delia|marcus|finch|june|walter|grandpa|jax|who )/.test(t);
+const R=[
+ {t:t=>has(t,'just tell','tell me the answer','the answer','solution','spoil','tell me who','give up'),r:["Not a chance. If I hand it to you, the sergeant says a rookie got lucky. Here's a push: where did the window glass land? Exhibit C.","No way. Work out when the watch went missing, then check who can't account for that time.","I'm not giving it away. Here's a question, though: whose game stopped when the power did?"]},
+ {t:t=>isQ(t)&&has(t,'glow pen','invisible','ink'),r:["A glow pen writes in ink you can only see in the dark. Grandpa uses one on the base of his stand. Exhibit F, and you'll need the lights off."]},
+ {t:t=>isQ(t)&&has(t,'controller','log'),r:["Some controllers keep a log of every game session: when it started and when it stopped. This one only shows it in the dark. Exhibit H."]},
+ {t:t=>isQ(t)&&has(t,'pawn','flyer'),r:["A pawn shop lends money against valuables, or buys them outright. Gold Rush Pawn buys watches. The flyer's in Exhibit C."]},
+ {t:t=>isQ(t)&&has(t,'outage','power log','power company'),r:["The power company logs when the supply drops and comes back, to the second, and who rang in. Exhibit G."]},
+ {t:t=>isQ(t)&&has(t,'m4rc','gamer tag','tag'),r:["A gamer tag is the name a player goes by online. Find out whose is M4RC. Exhibits H and J."]},
+ {t:t=>has(t,'marcus','grandson','m4rc')&&has(t,'controller','11:42','12:31','jax','200','owe','flyer','pawn','text','message'),f:['who'],r:["Now you're thinking. His game cut out at 11:42 and he didn't log back in until 12:31. He owed Jax $200 by Friday, and at 12:34 he's telling Jax he's got something worth way more."]},
+ {t:t=>has(t,'marcus','grandson'),r:["Marcus says he never got off the couch. The couch is four steps from the watch stand, though. Can anything check his story? Exhibit H.","He says he didn't hear a burglar over the game. Funny thing to say when nobody's proved there was a burglar."]},
+ {t:t=>has(t,'burglar','sergeant','booth','theory','break-in','break in'),r:["The sergeant likes a burglar: storm, dark house, smashed window. Neat story. Now look at where the glass landed and at the mud under the window. Exhibit C."]},
+ {t:t=>has(t,'delia','aunt','sister'),r:["Delia swore she slept through everything, and then volunteered that she wasn't eating anything. Nobody asked. Check the mug in Exhibit E.","She lied, sure. But a lie isn't a theft. What was she hiding, and what might she have heard from where she really was?"]},
+ {t:t=>has(t,'june'),r:["June backs up Harold: he was home until the lights came back. Does anything else put him at home? Exhibit G."]},
+ {t:t=>has(t,'finch','harold','neighbor','neighbour','torch'),r:["Finch knocked at 12:20. When did Grandpa find the watch missing? Exhibit F.","If Finch was out prowling in the dark, how did he ring the power company from his own landline at 11:50? Exhibit G."]},
+ {t:t=>has(t,'walter','grandpa','owner','insur','staged'),r:["Faking your own theft usually means an insurance payout. Is the watch insured? Exhibit J."]},
+ {t:t=>has(t,'glass','window','porch','outside','inside','footprint','mud'),f:['traits'],r:["Glass on the porch means the window was hit from inside, and there are no footprints in that mud. No burglar. Someone in the house staged it."]},
+ {t:t=>has(t,'11:42','12:10','candle','blackout','power','dark','when'),f:['when'],r:["Power out at 11:42, watch gone when the candles were lit at 12:10. That's your window. Who can't account for that half hour?"]},
+ {t:t=>has(t,'lipstick','mug','cake','napkin','crimson','kitchen'),r:["Crimson Fox lipstick and a napkin about midnight cake. Someone was sneaking a snack, and from the kitchen they'd have heard plenty. Exhibits E and K."]},
+ {t:t=>has(t,'stand','chain','ink','note'),r:["The chain was snapped, so it was yanked off in a hurry, in the dark. Grandpa's glow-pen notes give you the times. Exhibit F."]},
+ {t:t=>has(t,'controller','gaming','game','console','headphone','log'),r:["If Marcus never stopped gaming, his controller should show one long session. Does it? Exhibit H."]},
+ {t:t=>has(t,'jax','200','owe','money','debt','pawn','flyer','motive'),r:["Somebody owed Jax $200 by Friday, and somebody had a flyer for a pawn shop that buys watches. Is it the same somebody? Exhibits C, I and J."]},
+ {t:t=>has(t,'start','begin','first'),r:["Start with the window photos, Exhibit C. If there was no burglar, it was someone in the house. Then work out when the watch went."]},
+ {t:t=>has(t,"doesn't add up",'doesnt add up','odd','weird','strange','suspicious','add up'),r:["What bugs me: Delia said she wasn't eating anything. Nobody asked.","A burglar in a storm, and not one footprint in the mud?","Marcus says he didn't hear a burglar. Who said there was one?","The chain was snapped, not unclipped. Someone was in a hurry, in the dark."]},
+ {t:t=>/^(hi|hey|hello|yo|morning)\b/.test(t),r:["Morning. Grandpa's made tea and nobody's touching the cake. What have you got?"]},
+ {t:t=>has(t,'thank'),r:["Anytime, partner. Keep pulling threads."]}
+];
+const cnt={};let lastObj=-1;
+R.forEach(x=>{if(x.t.toString().includes('isQ(t)'))x.obj=true});
+function next(){
+ const f=st.flags;
+ if(!f.traits)return "Here's where I'd start: the den window photos, Exhibit C. Was there really a burglar?";
+ if(!f.when)return "If it was someone inside, when did they do it? Grandpa's stand and the power log, Exhibits F and G.";
+ if(!f.who)return "You've got the time. Who was awake, lying, and in need of money?";
+ return "I think you've cracked it. Go make your accusation, and bring proof.";
+}
+function reply(raw){
+ const t=raw.toLowerCase().replace(/[’]/g,"'");
+ let hit=-1;
+ for(let i=0;i<R.length;i++){if(R[i].t(t)){hit=i;break}}
+ if(hit<0&&lastObj>=0&&isQ(t)&&/\b(it|that|this|its|one|thing|more)\b/.test(t))hit=lastObj;
+ for(let i=hit;i>=0&&i<=hit;i++){const x=R[i];{
+  if(x.obj)lastObj=i;
+  cnt[i]=(cnt[i]||0);const s=x.r[cnt[i]%x.r.length];cnt[i]++;
+  (x.f||[]).forEach(k=>st.flags[k]=true);
+  const f=st.flags;
+  return f.who&&f.when&&f.traits&&x.f&&x.f.length?s+" I think you've got it. Go make your accusation, and bring proof.":s;
+ }}
+ return "I'm not sure that leads anywhere yet. "+next();
+}
+
+const msgs=$('msgs');
+function addMsg(who,text){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
+function drawChat(){
+ $('chatbox').hidden=!easy();$('easyonly').hidden=easy();
+ msgs.innerHTML='';addMsg('sam',GREET);st.chat.forEach(m=>addMsg(m.role==='user'?'me':'sam',m.content));$('starters').style.display=st.chat.length?'none':'flex';
+}
+let busy=false;
+function ask(text){
+ text=text.trim();if(!text||busy)return;
+ busy=true;$('starters').style.display='none';
+ addMsg('me',text);st.chat.push({role:'user',content:text});
+ const out=addMsg('sam','…');
+ setTimeout(()=>{const a=reply(text);out.textContent=a;st.chat.push({role:'assistant',content:a});st.chat=st.chat.slice(-40);save();msgs.scrollTop=msgs.scrollHeight;busy=false},600);
+}
+$('pform').addEventListener('submit',e=>{e.preventDefault();const t=$('pin').value;$('pin').value='';ask(t)});
+$('pin').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('pform').requestSubmit()}});
+$('starters').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ask(b.textContent)});
+
+/* ---- mode ---- */
+function setMode(m){
+ st.mode=m;save();
+ document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
+ $('modeinfo').textContent=m==='easy'?'Sam is on the Partner tab, and the helper is open from the start.':'You work alone. The helper unlocks after 10 minutes.';
+ drawChat();tick();
+}
+document.querySelectorAll('.modes button').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+$('goeasy').addEventListener('click',()=>setMode('easy'));
+
+/* ---- reset ---- */
+$('reset').addEventListener('click',()=>{$('resetask').hidden=false;$('reset').hidden=true});
+$('resetno').addEventListener('click',()=>{$('resetask').hidden=true;$('reset').hidden=false});
+$('resetyes').addEventListener('click',()=>{try{localStorage.removeItem(K);localStorage.removeItem('aod-casefile-001-notes')}catch(e){}location.hash='';location.reload()});
+
+/* ---- intro ---- */
+const STEPS=[
+ ['Welcome, investigator',"<p>The sergeant thinks a burglar broke into the Hale house during the storm. Your job is to find out who really took Grandpa Walter's pocket watch.</p>"],
+ ['Evidence comes in envelopes','<p>Start with Envelope 1 on your desk. Tap an exhibit to read it, then use Next to flip through.</p><p>Tap any line of evidence to copy it into your notebook, so you never have to type it. Some evidence needs a hands-on look: switch off the lights, cover a screen. To open the next envelope, answer the question on its seal.</p>'],
+ ['Your tools','<p><strong>Notebook</strong> for your notes and timeline. <strong>Partner</strong> for help when you\'re stuck. <strong>Accuse</strong> once you\'ve opened every envelope.</p><p>Pick how you want to play:</p><div class="modes" style="margin:0"><button type="button" data-imode="normal">Normal</button><button type="button" data-imode="easy">Easy, with Sam</button></div>']
+];
+let si=0;
+function drawIntro(){
+ $('ititle').textContent=STEPS[si][0];$('ibody').innerHTML=STEPS[si][1];
+ $('idots').innerHTML=STEPS.map((_,i)=>`<i class="${i===si?'on':''}"></i>`).join('');
+ $('inext').textContent=si<STEPS.length-1?'Next':'Start the case';
+ $('ibody').querySelectorAll('[data-imode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.imode===st.mode);b.style.background=b.dataset.imode===st.mode?'var(--brass)':'transparent';b.style.color='var(--ink)';b.style.border='2px solid #b9a67f';b.addEventListener('click',()=>{setMode(b.dataset.imode);drawIntro()})});
+}
+const endIntro=()=>{$('intro').hidden=true;st.intro=true;save()};
+$('iskip').addEventListener('click',endIntro);
+$('inext').addEventListener('click',()=>{if(si<STEPS.length-1){si++;drawIntro()}else endIntro()});
+if(!st.intro){$('intro').hidden=false;drawIntro()}
+
+setMode(st.mode==='easy'?'easy':'normal');
+refresh();route();
+setInterval(tick,1000);
+}
+</script>
+</body>
+</html>

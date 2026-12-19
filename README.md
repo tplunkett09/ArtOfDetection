@@ -24,6 +24,12 @@ Three layers work together:
 
 Each item's distinctive details (ORB feature points, at three sizes) are saved from the area photo, so the lens can recognise *that exact item* from a different angle than the photo was taken. The object detector is a backup. Once the lens finds an item, it locks on with optical-flow tracking ([jsfeat](https://github.com/inspirit/jsfeat), MIT, vendored in `lib/`): dozens of small details on the item are followed every frame, so the prop stays glued to it as you walk around. Flat props (the window on a TV) are warped with full perspective. The object detector only re-checks about once a second, gently correcting drift. Each new angle's fingerprint is remembered, so the item is easier to recognise from the side next time, and the phone's gyroscope keeps the prop moving during quick swings.
 
+## No camera? The case file
+
+`casefile.html` (the **📁 No camera? Play the case file** button on the title screen) plays the same case, The Midnight Pocket Watch, as a paper case file: 11 exhibits in three sealed envelopes, each opened by answering a question. Tap any line of evidence to copy it into the notebook, which also builds a timeline from the times in your notes. Partner Sam (easy mode) and a hint helper are there if you get stuck. To accuse, name the culprit and pick evidence from your notebook against them and clearing each of the others. The rating drops for hints and wrong accusations.
+
+The camera tasks become hands-on exhibits: hold lipsticks up to the smudge on the mug, hold a button to switch off the lights and read Grandpa's glow-pen notes, and press and hold to cover the controller's screen and read its session log. Progress is saved on the phone, separately from the camera game.
+
 ## Object detector
 
 The lens uses Google's MediaPipe **EfficientDet** (lite2, falling back to lite0). MediaPipe itself is served from this site (`lib/mediapipe/`, Apache-2.0, unmodified 0.10.14), with the CDN as a backup. The model is downloaded once with a progress bar and kept on the phone (Cache Storage); a download that isn't a real model file is never kept. On iPhone/iPad it starts on the processor (CPU) first, since Safari's graphics-chip mode can hang; every step has a time limit. If the sharper lens can't start, the game falls back to TensorFlow **COCO-SSD**, says so, and the ☰ menu shows why, with a *Try again* button. Add `?det=coco` to force the basic lens for comparison.
