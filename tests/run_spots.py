@@ -27,7 +27,7 @@ async def main():
                 await pg.wait_for_timeout(300)
                 if await pg.evaluate(f'document.getElementById("prop-{pid}").classList.contains("on")'): found=True; break
             img = await pg.evaluate(f'document.querySelector("#prop-{pid} img").getAttribute("src")')
-            print(f'{pid}: found {found} | showing {img} | {await pg.evaluate("dbg.events[0]")}')
+            print(f'{pid}: found {found} | showing {img} | {await pg.evaluate("devView.events[0]")}')
             if pid=='mug' and found: await pg.wait_for_timeout(600); await pg.screenshot(path='/tmp/trk/spot_found.png')
         print('errors', errs); await b.close()
 asyncio.run(main())

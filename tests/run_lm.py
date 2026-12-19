@@ -15,7 +15,7 @@ async def trial(b, mode):
     await pg.evaluate("const c = state.cast.mug; c.views = []; c.hist = c.hist.map((v, i) => v*.3 + (i === 4 ? .7 : 0));")   # saved colours now mostly green: an 'angle change'
     await pg.evaluate(f"orbFind = () => false; window.__mode = '{mode}'; state.step = CASE.steps.findIndex(s => s.prop === 'mug'); save(); startStep();")
     await pg.wait_for_timeout(4000)
-    r = await pg.evaluate('({ sim: +bestSim(state.cast.mug, fingerprint(video, [410*video.videoWidth/640, 40*video.videoHeight/360, 70*video.videoWidth/640, 85*video.videoHeight/360])).toFixed(2), found: track.mug.hits > 0 || flow.mug.on, area: dbg.area ? dbg.area.seen + "/" + dbg.area.total + (dbg.area.ok ? " ok" : "") : null, heat: +heat.toFixed(2) })')
+    r = await pg.evaluate('({ sim: +bestSim(state.cast.mug, fingerprint(video, [410*video.videoWidth/640, 40*video.videoHeight/360, 70*video.videoWidth/640, 85*video.videoHeight/360])).toFixed(2), found: track.mug.hits > 0 || flow.mug.on, area: devView.area ? devView.area.seen + "/" + devView.area.total + (devView.area.ok ? " ok" : "") : null, heat: +heat.toFixed(2) })')
     await ctx.close()
     return lm, r, errs
 async def main():
